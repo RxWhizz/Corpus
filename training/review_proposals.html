@@ -27,14 +27,19 @@ polygon{vector-effect:non-scaling-stroke;stroke-width:2;cursor:pointer}.Au_core{
 <button data-k="z">Deshacer<kbd>Z</kbd></button><hr>
 <button data-k="ArrowLeft">Anterior<kbd>←</kbd></button><button data-k="ArrowRight">Siguiente<kbd>→</kbd></button>
 <button data-k="u">Ir a la próxima sin revisar<kbd>U</kbd></button>
-<p class="dim">Haz clic en un contorno para seleccionarlo y arrastra sus puntos. Al dibujar, marca puntos con clics y cierra con Enter. Esc cancela.<br><br><span style="color:#ff5a52">Rojo</span>: núcleo de Au. <span style="color:#19c3d8">Azul</span>: borde externo de SiO₂.</p>
+<p class="dim">Haz clic en un contorno para seleccionarlo y arrastra sus puntos. Al dibujar, marca puntos con clics y cierra con Enter, haciendo clic en el primer punto o cambiando de herramienta. Al aprobar se cierra y se guarda solo. Esc descarta el dibujo.<br><br><span style="color:#ff5a52">Rojo</span>: núcleo de Au. <span style="color:#19c3d8">Azul</span>: borde externo de SiO₂.</p>
 </aside>
 <script>
 const $=id=>document.getElementById(id),svg=$('svg'),NS='http://www.w3.org/2000/svg';
-let T=[],i=0,W=1,H=1,sel=-1,mode=null,draft=[],undo=[],drag=null,busy=false,ready=false,pend=null,pre;
+let T=[],i=0,W=1,H=1,sel=-1,mode=null,draft=[],undo=[],drag=null,busy=false,ready=false,pend=null,pre,warned='';
 const el=(n,a)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);return e};
 const px=p=>[p[0]*W/100,p[1]*H/100],str=ps=>ps.map(p=>px(p).join()).join(' ');
-const snap=()=>undo.push(JSON.stringify(T[i].polygons));
+const say=m=>$('msg').textContent=m;
+const count=t=>{const c=t.polygons.filter(p=>p.label=='Au_core').length;return[c,t.polygons.length-c]};
+const snap=()=>{undo.push(JSON.stringify(T[i].polygons));T[i].dirty=true;warned=''};
+// A shape in progress is never dropped silently: every way of leaving it closes it first.
+function closeDraft(){if(mode&&draft.length){if(draft.length<3){say('El dibujo necesita al menos 3 puntos. Sigue marcando o pulsa Esc para descartarlo.');return false}
+ snap();T[i].polygons.push({label:mode,points:draft})}mode=null;draft=[];return true}
 function draw(){const t=T[i];svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.replaceChildren(el('image',{href:'/images/'+t.file,width:W,height:H}));
  const r=svg.getScreenCTM()?5/svg.getScreenCTM().a:4;
  const order=t.polygons.map((p,k)=>k).sort((a,b)=>(t.polygons[a].label=='Au_core')-(t.polygons[b].label=='Au_core'));
@@ -46,23 +51,29 @@ function draw(){const t=T[i];svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.rep
  $('info').textContent=`${t.reviewed?'Ya revisada ('+t.choice+')':'Propuesta: '+t.choice} · ${c} núcleos, ${o} bordes · ${t.source}`;
  $('b1').classList.toggle('on',mode=='Au_core');$('b2').classList.toggle('on',mode=='SiO2_outer')}
 function go(n){if(n<0||n>=T.length)return;i=n;sel=-1;mode=null;draft=[];undo=[];ready=false;const m=new Image();m.onload=()=>{if(T[i].file!=m.dataset.f)return;W=m.naturalWidth;H=m.naturalHeight;ready=true;draw();const q=pend;pend=null;if(q)key(q);if(T[i+1])(pre=new Image()).src='/images/'+T[i+1].file};m.dataset.f=T[i].file;m.src='/images/'+T[i].file}
-function next(){for(let k=1;k<=T.length;k++){const n=(i+k)%T.length;if(!T[n].reviewed)return go(n)}$('msg').textContent='Todas revisadas.';draw()}
-async function save(choice){if(busy||!ready)return;const t=T[i],c=t.polygons.filter(p=>p.label=='Au_core').length;
- if(choice=='core_shell_candidate'&&(!c||c==t.polygons.length)){$('msg').textContent='Para aprobar hace falta al menos un núcleo y un borde de sílice.';return}
+const pending=()=>{for(let k=1;k<=T.length;k++){const n=(i+k)%T.length;if(!T[n].reviewed)return n}return i};
+function next(){const n=pending();if(T[n].reviewed){say($('msg').textContent+' Todas revisadas.');draw()}else go(n)}
+async function save(choice,stay){if(busy||!ready||!closeDraft())return false;draw();const t=T[i],[c,o]=count(t);
+ if(choice=='core_shell_candidate'&&(!c||c==t.polygons.length)){say('Para aprobar hace falta al menos un núcleo y un borde de sílice.');return false}
+ if(choice=='core_shell_candidate'&&c!=o&&warned!=t.id){warned=t.id;say(`Hay ${c} núcleos y ${o} bordes. Completa el que falte, o aprueba otra vez para guardarlo así.`);return false}
  busy=true;try{const r=await fetch('/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:t.id,choice,width:W,height:H,polygons:t.polygons})});
- if(!r.ok)throw Error((await r.json()).error||r.status);t.reviewed=true;t.choice=choice;$('msg').textContent='';next()}catch(e){$('msg').textContent='No se guardó: '+e.message}finally{busy=false}}
+ if(!r.ok)throw Error((await r.json()).error||r.status);t.reviewed=true;t.choice=choice;t.dirty=false;say(`Guardada: ${c} núcleos y ${o} bordes.`);if(!stay)next();return true}catch(e){say('No se guardó: '+e.message);return false}finally{busy=false}}
+// Corrections to an image already decided are saved on leaving it.
+async function leave(n){if(!closeDraft())return;const t=T[i];if(t.dirty){if(t.reviewed){if(!await save(t.choice,true))return}else say('Cambios sin guardar en la '+(i+1)+': se guardan al aprobarla.')}go(n)}
 const at=v=>{const p=new DOMPoint(v.clientX,v.clientY).matrixTransform(svg.getScreenCTM().inverse());return[Math.min(100,Math.max(0,100*p.x/W)),Math.min(100,Math.max(0,100*p.y/H))]};
-svg.onpointerdown=v=>{if(mode)draft.push(at(v));else sel=-1;draw()};
+svg.onpointerdown=v=>{if(mode){const q=at(v),near=draft.length>2&&Math.hypot((q[0]-draft[0][0])*W,(q[1]-draft[0][1])*H)/100*(svg.getScreenCTM().a||1)<10;
+ if(near)closeDraft();else draft.push(q)}else sel=-1;draw()};
 window.onpointermove=v=>{if(drag!==null){T[i].polygons[sel].points[drag]=at(v);draw()}};window.onpointerup=()=>drag=null;
 function key(k){if(!ready){pend=k;return}const t=T[i];
- if(k=='a')save('core_shell_candidate');else if(k=='n')save('not_core_shell');else if(k=='d')save('decorated_or_other');
- else if(k=='s'||k=='ArrowRight')go(i+1);else if(k=='ArrowLeft')go(i-1);else if(k=='u')next();
- else if(k=='1'||k=='2'){mode=k=='1'?'Au_core':'SiO2_outer';draft=[];sel=-1;draw()}
- else if(k=='Enter'&&mode){if(draft.length>2){snap();t.polygons.push({label:mode,points:draft})}mode=null;draft=[];draw()}
+ if(k=='a')return save('core_shell_candidate');else if(k=='n')return save('not_core_shell');else if(k=='d')return save('decorated_or_other');
+ else if(k=='s'||k=='ArrowRight')return leave(i+1);else if(k=='ArrowLeft')return leave(i-1);else if(k=='u')return leave(pending());
+ else if(k=='1'||k=='2'){if(!closeDraft())return;say('');mode=k=='1'?'Au_core':'SiO2_outer';draft=[];sel=-1;draw()}
+ else if(k=='Enter'&&mode){closeDraft();draw()}
  else if(k=='Escape'){mode=null;draft=[];sel=-1;draw()}
  else if((k=='Delete'||k=='Backspace')&&sel>=0){snap();t.polygons.splice(sel,1);sel=-1;draw()}
  else if(k=='z'){if(mode)draft.pop();else if(undo.length){t.polygons=JSON.parse(undo.pop());sel=-1}draw()}}
 window.onkeydown=v=>{if(v.ctrlKey||v.metaKey||v.altKey||v.repeat)return;const k=v.key.length==1?v.key.toLowerCase():v.key;if(k=='Enter')v.preventDefault();key(k)};
 document.querySelectorAll('button').forEach(b=>b.onclick=()=>{b.blur();key(b.dataset.k)});window.onresize=()=>ready&&draw();
+window.onbeforeunload=e=>{if(draft.length||T.some(t=>t.dirty)){e.preventDefault();return''}};
 fetch('/tasks').then(r=>r.json()).then(d=>{T=d;const n=T.findIndex(x=>!x.reviewed);go(n<0?0:n)});
 </script></html>
