@@ -189,6 +189,20 @@ def test_import_label_studio_polygon_export_to_coco(tmp_path):
     assert payload["annotations"][0]["segmentation"][0][0:2] == [30.0, 25.0]
 
 
+def test_import_prefers_the_article_over_the_file_it_came_from(tmp_path):
+    metas = [
+        {"image_id": "a", "source_pdf": "bundle", "source_id": "10.1000/first"},
+        {"image_id": "b", "source_pdf": "bundle", "source_id": "10.1000/second"},
+        {"image_id": "c", "source_pdf": "bundle"},
+    ]
+    export = tmp_path / "export.json"
+    export.write_text(json.dumps([{"meta": meta} for meta in metas]), encoding="utf-8")
+
+    payload = import_label_studio(export, tmp_path / "coco.json")
+
+    assert [image["source_id"] for image in payload["images"]] == ["10.1000/first", "10.1000/second", "bundle"]
+
+
 def test_readiness_audit_reports_label_studio_ready(tmp_path):
     triage = tmp_path / "triaged"
     review = tmp_path / "review"

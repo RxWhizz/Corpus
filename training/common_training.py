@@ -43,6 +43,7 @@ CLASS_ALIASES = {
 
 PUBLIC_LICENSE_HINTS = ("cc by", "cc-by", "cc0", "public domain")
 BLOCKED_LICENSE_HINTS = ("nc", "nd", "noncommercial", "no derivatives")
+PENDING_LICENSE_STATUSES = {"needs_review", "needs_manual_review"}
 REVIEW_STATUSES = {"needs_review", "uncertain", "ambiguous", "ignore", "ignored", "difficult"}
 
 
@@ -83,6 +84,8 @@ def canonical_categories():
 
 def is_public_license(row):
     status = str(row.get("license_status", "")).strip().lower()
+    if status in PENDING_LICENSE_STATUSES:
+        return False
     license_text = " ".join(
         str(row.get(key, "")).lower()
         for key in ("license", "license_url", "rights", "usage_terms")

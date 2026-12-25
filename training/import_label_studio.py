@@ -131,7 +131,8 @@ def import_label_studio(export_path, output_path, image_root=None, reject_brush=
                 "file_name": file_name,
                 "width": width,
                 "height": height,
-                "source_id": meta.get("source_pdf") or meta.get("source_id") or task_data.get("source_pdf", ""),
+                # A curated article id beats the file it came from: one bundle can hold many articles.
+                "source_id": meta.get("source_id") or meta.get("source_pdf") or task_data.get("source_pdf", ""),
                 "metadata": {
                     **meta,
                     "label_studio_task_id": task.get("id", ""),

@@ -134,7 +134,8 @@ class TestLicenceGating:
     @pytest.mark.parametrize(
         "row",
         [{}, {"license": "All rights reserved"}, {"license": "CC BY-NC 4.0"},
-         {"license": "CC BY-ND 4.0"}, {"license_status": "missing"}],
+         {"license": "CC BY-ND 4.0"}, {"license_status": "missing"},
+         {"license": "CC BY 4.0", "license_status": "needs_manual_review"}],
     )
     def test_non_redistributable_or_unknown_rows_fail(self, row):
         assert not is_public_license(row)
