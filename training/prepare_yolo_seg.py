@@ -38,6 +38,20 @@ def split_for_group(group, ranked_groups):
     return "test"
 
 
+def split_by_layer(group_layers, train_only=(), held_out=0.2):
+    """Split whole sources inside each dataset layer, so every layer is also validated and tested.
+
+    `train_only` layers are related material: useful to learn from, misleading to be scored on.
+    """
+    splits = {}
+    for layer in sorted(set(group_layers.values())):
+        groups = sorted((group for group in group_layers if group_layers[group] == layer), key=stable_hash)
+        held = max(1, round(len(groups) * held_out)) if layer not in train_only and len(groups) >= 3 else 0
+        for index, group in enumerate(groups):
+            splits[group] = "test" if index < held else "val" if index < 2 * held else "train"
+    return splits
+
+
 def corpus_image_index():
     rows = read_csv(DATA_DIR / "images.csv")
     by_name = {}
@@ -76,7 +90,7 @@ def annotations_by_image(coco, category_map):
     return grouped, skipped_by_image, warnings
 
 
-def prepare_yolo(coco_path, output_dir, require_both_classes=True):
+def prepare_yolo(coco_path, output_dir, require_both_classes=True, by_layer=False, train_only_layers=()):
     coco = load_json(coco_path)
     category_map, unknown = category_mapping(coco.get("categories", []))
     if unknown:
@@ -137,8 +151,20 @@ def prepare_yolo(coco_path, output_dir, require_both_classes=True):
     # too can leave val or test empty while their share goes to unlabelled sources.
     ranked_groups = sorted({group for _, _, _, group, _, _, _ in exportable}, key=stable_hash)
 
+    layer_splits = {}
+    if by_layer:
+        layers = {}
+        for image, _, corpus_row, group, _, _, _ in exportable:
+            sources = (corpus_row, image, image.get("metadata") or {})
+            layers.setdefault(group, set()).add(next((x["dataset_layer"] for x in sources if x.get("dataset_layer")), ""))
+        mixed = sorted(group for group, found in layers.items() if len(found) > 1 or found == {""})
+        if mixed:
+            raise SystemExit(f"Splitting by layer needs one dataset_layer per source; check: {mixed}")
+        layer_splits = split_by_layer({group: found.pop() for group, found in layers.items()}, train_only_layers)
+
     for image, source_path, corpus_row, group, split, label_lines, image_class_counts in exportable:
-        split = split if split in {"train", "val", "test"} else split_for_group(group, ranked_groups)
+        if split not in {"train", "val", "test"}:
+            split = layer_splits.get(group) or split_for_group(group, ranked_groups)
         for class_name, count in image_class_counts.items():
             class_counts[class_name] += count
 
@@ -238,9 +264,23 @@ def main():
         action="store_true",
         help="Allow images that contain only Au_core or only SiO2_outer. Off by default for core-shell training.",
     )
+    parser.add_argument(
+        "--split-by-layer", action="store_true", help="Split sources within each dataset_layer instead of all together."
+    )
+    parser.add_argument(
+        "--train-only-layers", default="", help="Comma-separated layers kept out of val and test (with --split-by-layer)."
+    )
     args = parser.parse_args()
 
-    print(prepare_yolo(args.coco, args.out, require_both_classes=not args.allow_single_class_images))
+    print(
+        prepare_yolo(
+            args.coco,
+            args.out,
+            require_both_classes=not args.allow_single_class_images,
+            by_layer=args.split_by_layer,
+            train_only_layers=tuple(filter(None, args.train_only_layers.split(","))),
+        )
+    )
 
 
 if __name__ == "__main__":

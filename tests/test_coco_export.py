@@ -19,7 +19,7 @@ from common_training import (
     stable_hash,
     write_manifest,
 )
-from prepare_yolo_seg import split_for_group
+from prepare_yolo_seg import split_by_layer, split_for_group
 
 
 class TestClassMapping:
@@ -116,6 +116,18 @@ class TestSplitAssignment:
         groups = [f"group_{index}" for index in range(12)]
         ranked = sorted(groups, key=stable_hash)
         assert {split_for_group(group, ranked) for group in ranked} == {"train", "val", "test"}
+
+    def test_every_layer_is_validated_and_tested_except_the_train_only_ones(self):
+        layers = {f"exact{n}": "real_exact" for n in range(9)}
+        layers |= {f"rods{n}": "real_near_rods" for n in range(5)} | {f"other{n}": "real_near" for n in range(11)}
+        splits = split_by_layer(layers, train_only=("real_near",))
+        found = {(layer, splits[group]) for group, layer in layers.items()}
+        for layer in ("real_exact", "real_near_rods"):
+            assert {(layer, "train"), (layer, "val"), (layer, "test")} <= found
+        assert {split for layer, split in found if layer == "real_near"} == {"train"}
+
+    def test_a_layer_with_too_few_sources_stays_in_train(self):
+        assert set(split_by_layer({"a": "real_exact", "b": "real_exact"}).values()) == {"train"}
 
     def test_stable_hash_is_content_addressed(self):
         assert stable_hash("group_a") == stable_hash("group_a")

@@ -550,3 +550,12 @@ python training/agent_labels.py report   # agreement between the person and the 
 
 The random sample is kept out of `result_agent.json` until a person reviews it, and every
 image records `reviewed_by` (`agent` or `human`) and `material` (`au_sio2` or `unknown`).
+
+### Splitting by material
+
+```bash
+python training/prepare_yolo_seg.py --coco COCO.json --split-by-layer --train-only-layers real_near,real_near_emps
+```
+
+Whole articles are split inside each `dataset_layer`, so Au@SiO2 is always validated and
+tested. Layers listed as train-only never reach val or test.
