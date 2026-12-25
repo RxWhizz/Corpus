@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const electron = require('electron');
 const echarts = require('echarts');
-const { ipcRenderer } = electron;
+const { ipcRenderer, webUtils } = electron;
 
 const BROWSER_IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.svg']);
 
@@ -19,6 +19,19 @@ async function resolvePreviewSrc(filePath) {
     if (result && result.ok) return result.dataUrl;
   } catch (_) {}
   return null;
+}
+
+function selectedFilePath(file) {
+    if (!file) {
+        return '';
+    }
+    if (file.path) {
+        return file.path;
+    }
+    if (webUtils && typeof webUtils.getPathForFile === 'function') {
+        return webUtils.getPathForFile(file);
+    }
+    return '';
 }
 
 let Scale = document.getElementById('scale');
@@ -1341,7 +1354,11 @@ imageInput.addEventListener('change', (event) => {
         loadScalePreview(null);
         return;
     }
-    const filePath = event.target.files[0].path;
+    const filePath = selectedFilePath(event.target.files[0]);
+    if (!filePath) {
+        alert('No se pudo leer la ruta local de la imagen seleccionada.');
+        return;
+    }
     console.log(filePath);
     image = filePath;
     console.log(`Selected image: ${image}`);
@@ -1514,14 +1531,17 @@ let selectedImage = null;
 let selectedSource = null;
 let selectedTriagePath = null;
 let selectedTriageRow = null;
+let postRefreshLog = null;
 
 function setLog(message, payload) {
     const detail = payload ? `\n${JSON.stringify(payload, null, 2)}` : '';
     corpusLog.textContent = `${new Date().toLocaleTimeString()} - ${message}${detail}`;
 }
 
-function sendCorpusCommand(command, args = []) {
-    setLog(`Running ${command}...`);
+function sendCorpusCommand(command, args = [], options = {}) {
+    if (!options.quiet) {
+        setLog(`Running ${command}...`);
+    }
     corpusProgress.style.display = 'block';
     corpusProgress.removeAttribute('value');
     ipcRenderer.send('corpus-command', { command, args });
@@ -1785,6 +1805,12 @@ document.getElementById('triageFiguresButton').addEventListener('click', () => {
     sendCorpusCommand('triageFigures', ['--clean']);
 });
 
+document.getElementById('runSemiautoPipelineButton').addEventListener('click', () => {
+    sendCorpusCommand('runSemiautoPipeline', [
+        '--skip-ingest',
+    ]);
+});
+
 document.getElementById('acceptTriageCandidateButton').addEventListener('click', () => {
     if (!selectedTriageRow) {
         setLog('Select a triage row first.');
@@ -1804,6 +1830,20 @@ document.getElementById('acceptTriageCandidateButton').addEventListener('click',
         '--source-pdf', selectedTriageRow.source_pdf || '',
         '--page', selectedTriageRow.page || '',
         '--panel-label', selectedTriageRow.panel_label || '',
+    ]);
+});
+
+document.getElementById('buildReviewBatchButton').addEventListener('click', () => {
+    sendCorpusCommand('buildReviewBatch', [
+        '--triage', 'data/interim/figures/triaged',
+        '--out', 'data/annotations/core_shell_review_v0',
+    ]);
+});
+
+document.getElementById('buildLabelStudioButton').addEventListener('click', () => {
+    sendCorpusCommand('exportLabelStudioPackage', [
+        '--review-batch', 'data/annotations/core_shell_review_v0',
+        '--out', 'data/annotations/label_studio_core_shell_v0',
     ]);
 });
 
@@ -1885,6 +1925,15 @@ document.getElementById('hashImagesButton').addEventListener('click', () => {
     sendCorpusCommand('metadata', ['hash-images']);
 });
 
+document.getElementById('importLabelStudioButton').addEventListener('click', () => {
+    const exportPath = document.getElementById('labelStudioExportPath').value || 'data/annotations/label_studio_core_shell_v0/result.json';
+    sendCorpusCommand('importLabelStudio', [
+        '--export', exportPath,
+        '--out', 'data/annotations/coco_master.json',
+        '--image-root', 'data/annotations/label_studio_core_shell_v0/images',
+    ]);
+});
+
 document.getElementById('exportCocoButton').addEventListener('click', () => {
     sendCorpusCommand('exportDataset', ['--coco']);
 });
@@ -1897,9 +1946,24 @@ document.getElementById('auditButton').addEventListener('click', () => {
     sendCorpusCommand('exportDataset', ['--audit']);
 });
 
+document.getElementById('auditReadinessButton').addEventListener('click', () => {
+    sendCorpusCommand('auditLabelingReadiness');
+});
+
 ipcRenderer.on('corpus-result', (event, result) => {
     corpusProgress.style.display = 'none';
     corpusProgress.value = 0;
+    if (['auditLabelingReadiness', 'runSemiautoPipeline'].includes(result.command)) {
+        postRefreshLog = {
+            message: result.message || 'AI readiness updated.',
+            payload: result,
+        };
+        setLog(postRefreshLog.message, result);
+        if (result.ok !== false) {
+            sendCorpusCommand('status', [], { quiet: true });
+        }
+        return;
+    }
     setLog(result.message || 'Corpus command finished.', result.ok === false ? result : null);
     if (result.command === 'status' && result.ok) {
         corpusState = result;
@@ -1908,6 +1972,10 @@ ipcRenderer.on('corpus-result', (event, result) => {
             selectedImage = corpusState.images.find((imageRow) => imageRow.image_id === selectedId) || null;
         }
         renderCorpusState();
+        if (postRefreshLog) {
+            setLog(postRefreshLog.message, postRefreshLog.payload);
+            postRefreshLog = null;
+        }
         return;
     }
 

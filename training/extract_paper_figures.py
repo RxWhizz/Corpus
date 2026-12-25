@@ -1,4 +1,5 @@
 import argparse
+import csv
 import hashlib
 import re
 from pathlib import Path
@@ -25,7 +26,7 @@ def rgb_or_gray_pixmap(fitz, pix):
 
 def extract_figures(pdf_path, output_dir, min_size=512):
     try:
-        import fitz
+        import pymupdf as fitz
     except ImportError:
         raise SystemExit("PyMuPDF not installed. Run: pip install pymupdf")
 
@@ -73,15 +74,56 @@ def extract_figures(pdf_path, output_dir, min_size=512):
     return {"extracted": total, "small_skipped": skipped, "errors": errors}
 
 
+def extract_batch(input_dir, output_dir, min_size=512):
+    input_dir = Path(input_dir)
+    output_dir = Path(output_dir)
+    rows = []
+    for pdf_path in sorted(input_dir.rglob("*.pdf")):
+        slug = safe_slug(pdf_path.stem)
+        target_dir = output_dir / slug
+        print(f"=== Extracting {pdf_path.name} -> {slug}")
+        try:
+            result = extract_figures(pdf_path, target_dir, min_size=min_size)
+            status = "extracted"
+            error = ""
+        except Exception as exc:
+            result = {"extracted": 0, "small_skipped": 0, "errors": []}
+            status = "failed"
+            error = str(exc)
+        rows.append(
+            {
+                "pdf": str(pdf_path),
+                "output_dir": str(target_dir),
+                "status": status,
+                "extracted": result["extracted"],
+                "small_skipped": result["small_skipped"],
+                "errors": "; ".join(result.get("errors", [])) or error,
+            }
+        )
+    output_dir.mkdir(parents=True, exist_ok=True)
+    with (output_dir / "extraction_summary.csv").open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=["pdf", "output_dir", "status", "extracted", "small_skipped", "errors"])
+        writer.writeheader()
+        writer.writerows(rows)
+    return rows
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Extract embedded figures from a paper PDF. Filters by minimum pixel size."
     )
-    parser.add_argument("--pdf", required=True, help="Path to the input PDF file.")
+    parser.add_argument("--pdf", default="", help="Path to the input PDF file.")
+    parser.add_argument("--batch", default="", help="Folder of PDFs to extract recursively.")
     parser.add_argument("--out", required=True, help="Output directory for extracted images.")
     parser.add_argument("--min-size", type=int, default=512, help="Minimum width and height in pixels (default 512).")
     args = parser.parse_args()
-    extract_figures(args.pdf, args.out, args.min_size)
+    if args.batch:
+        rows = extract_batch(args.batch, args.out, args.min_size)
+        print(f"Extracted batch: {sum(int(row['extracted']) for row in rows)} images from {len(rows)} PDF(s)")
+    elif args.pdf:
+        extract_figures(args.pdf, args.out, args.min_size)
+    else:
+        raise SystemExit("Provide --pdf <file> or --batch <folder>.")
 
 
 if __name__ == "__main__":

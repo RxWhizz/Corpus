@@ -12,6 +12,11 @@ const corpusScripts = {
   exportDataset: 'export_dataset.py',
   metadata: 'metadata.py',
   triageFigures: path.join('..', 'training', 'triage_pdf_figures.py'),
+  buildReviewBatch: path.join('..', 'training', 'build_review_batch.py'),
+  exportLabelStudioPackage: path.join('..', 'training', 'export_label_studio_package.py'),
+  importLabelStudio: path.join('..', 'training', 'import_label_studio.py'),
+  auditLabelingReadiness: path.join('..', 'training', 'audit_labeling_readiness.py'),
+  runSemiautoPipeline: path.join('..', 'training', 'run_semiauto_pipeline.py'),
   acceptTriageCandidate: 'accept_triage_candidate.py'
 };
 
@@ -239,6 +244,11 @@ ipcMain.handle('image-to-preview', async (_event, { imagePath }) => {
 });
 
 ipcMain.handle('show-save-dialog', async (_event, options) => {
+  if (process.env.CORPUS_QA_SAVE_DIALOG_DIR) {
+    const defaultName = options && options.defaultPath ? path.basename(options.defaultPath) : 'corpus-export';
+    fs.mkdirSync(process.env.CORPUS_QA_SAVE_DIALOG_DIR, { recursive: true });
+    return path.join(process.env.CORPUS_QA_SAVE_DIALOG_DIR, defaultName);
+  }
   const result = await dialog.showSaveDialog(options || {});
   return result.canceled ? null : result.filePath;
 });

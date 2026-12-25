@@ -295,9 +295,68 @@ Guarantees enforced by the pipeline:
 
 ```bash
 npm run training:synthetic-bundle    # end-to-end smoke bundle
+npm run training:readiness           # one report: labeling/training state
 npm run training:package             # package from a CVAT COCO import
 npm run training:audit               # audit a prepared dataset
 ```
+
+Semi-autonomous ingestion and Label Studio review:
+
+```bash
+cp sources.example.csv sources.csv
+npm run training:ingest-sources         # legal/open PDF ingestion from sources.csv
+python training/extract_paper_figures.py --batch data/external/papers --out data/interim/figures/pdf_extracted
+npm run figures:triage                  # TEM / graph / abstract / mixed triage
+npm run training:build-review-batch     # deduplicate and prelabel review candidates
+npm run training:label-studio-package   # tasks.json + label_config.xml + contact sheet
+npm run training:import-label-studio    # Label Studio JSON → COCO master
+```
+
+If the PDFs are already in `data/external/papers`, this single command runs
+extraction, triage, deduplication and Label Studio package creation:
+
+```bash
+npm run training:pipeline
+```
+
+It does not delete existing manual review folders by default. Add the explicit
+`--clean-triage`, `--clean-review-batch` or `--clean-label-studio` flags only
+when you intentionally want a fresh regenerated batch.
+
+The readiness report is written to `reports/labeling_readiness.md`. Its states
+are intentionally plain: `ready_for_labeling` means the package is ready for
+Label Studio; `coco_smoke_ready` means masks were imported and can be converted;
+`training_smoke_ready` or above means YOLO-seg can start in Colab.
+
+Expanded 200-image review batch:
+
+```bash
+npm run training:build-review-200
+npm run training:label-studio-200
+npm run training:readiness-200
+```
+
+This intentionally includes `mixed_figure` rows as `needs_review` tasks so a
+human can recover useful TEM panels that the automatic splitter could not trust.
+Use this expanded batch for coverage; use the smaller default batch when you
+want only the cleanest automatic TEM candidates.
+
+Large 800-image review batch:
+
+```bash
+npm run training:build-review-800
+npm run training:label-studio-800
+npm run training:readiness-800
+```
+
+This combines multiple triage runs plus the local pretraining-image bundle,
+then runs visual pre-screening and global deduplication. The output is a large
+Label Studio task pool, not final YOLO truth; images still need reviewed
+`Au_core` and `SiO2_outer` masks before real core-shell training.
+
+Label Studio is the recommended local annotation station for the first real
+Au@SiO2 dataset. Corpus/Codex can prelabel and package candidates, but final
+`Au_core` and `SiO2_outer` masks must still be reviewed by a researcher.
 
 See [`training/README.md`](training/README.md) and
 [`docs/dataset_sources.md`](docs/dataset_sources.md).
@@ -382,9 +441,13 @@ ruff check .                        # lint
 python -m corpus.dev.smoke          # end-to-end smoke: measurement, demo,
                                     # dataset pipeline, validation, backends
 node --check main.js && node --check render.js
+npm run qa:gui                    # launches Electron and clicks through the
+                                  # synthetic Particle Measurement flow
 ```
 
 Or through npm: `npm test`, `npm run lint`, `npm run smoke`, `npm run check:node`.
+The GUI smoke test writes screenshots, export files and a JSON report under
+`reports/gui_qa/`, which is ignored by Git.
 
 ### Layout
 

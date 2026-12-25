@@ -7,7 +7,7 @@ from common import (
     CALIBRATION_CSV,
     CALIBRATION_FIELDS,
     COCO_MASTER_JSON,
-    EXPORTS_DIR,
+    DATA_DIR,
     IMAGE_FIELDS,
     IMAGES_CSV,
     REPORTS_DIR,
@@ -114,17 +114,18 @@ def normalize_polygon(points, width, height):
 
 
 def export_yolo():
-    imported_coco = ANNOTATIONS_DIR / "cvat_coco_imported.json"
+    imported_coco = COCO_MASTER_JSON if COCO_MASTER_JSON.exists() else ANNOTATIONS_DIR / "cvat_coco_imported.json"
+    output_dir = DATA_DIR / "training" / "yolo_seg"
     if not imported_coco.exists():
         return {
-            "path": str(EXPORTS_DIR),
+            "path": str(output_dir),
             "labels": 0,
-            "message": "No CVAT COCO annotations found. Import CVAT COCO before YOLO-seg export.",
+            "message": "No COCO annotations found. Import Label Studio or CVAT COCO before YOLO-seg export.",
         }
     sys.path.insert(0, str(ROOT / "training"))
     from prepare_yolo_seg import prepare_yolo
 
-    return prepare_yolo(imported_coco, EXPORTS_DIR)
+    return prepare_yolo(imported_coco, output_dir)
 
 
 def generate_audit():

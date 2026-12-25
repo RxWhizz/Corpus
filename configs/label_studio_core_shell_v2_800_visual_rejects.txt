@@ -1,0 +1,15 @@
+# Manual visual rejects from Codex contact-sheet review.
+# One image id suffix per line. Images are retained for audit but excluded from Label Studio import.
+0013
+0031
+0032
+0033
+0034
+0210
+0267
+0296
+0401
+0402
+0457
+0469
+0485

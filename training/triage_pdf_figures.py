@@ -10,6 +10,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+from common_training import portable_path
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_INPUT = ROOT / "data" / "interim" / "figures" / "pdf_extracted"
@@ -43,7 +44,7 @@ MANIFEST_FIELDS = [
 
 def rel(path):
     try:
-        return str(Path(path).resolve().relative_to(ROOT))
+        return Path(path).resolve().relative_to(ROOT).as_posix()
     except Exception:
         return str(path)
 
@@ -309,7 +310,7 @@ def load_source_pdf_map(input_root):
         return mapping
     with summary.open("r", newline="", encoding="utf-8") as handle:
         for row in csv.DictReader(handle):
-            out_dir = Path(row.get("output_dir", ""))
+            out_dir = portable_path(row.get("output_dir", ""))
             if out_dir.name:
                 mapping[out_dir.name] = row.get("pdf", "")
     return mapping

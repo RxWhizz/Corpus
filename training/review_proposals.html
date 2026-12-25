@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><title>Corpus · revisar propuestas</title>
+<style>
+*{box-sizing:border-box}body{margin:0;height:100vh;display:grid;grid-template:auto 1fr/1fr 290px;font:14px system-ui,sans-serif;background:#16181c;color:#e8eaed}
+header{grid-column:1/3;display:flex;gap:16px;align-items:center;padding:10px 16px;background:#1f2228}
+header b{font-size:15px}#bar{flex:1;height:6px;background:#343841;border-radius:3px}#fill{height:100%;width:0;background:#4caf7a;border-radius:3px}
+#stage{position:relative;overflow:hidden;padding:12px;min-height:0}svg{width:100%;height:100%;display:block}
+aside{padding:14px;background:#1f2228;overflow:auto;display:flex;flex-direction:column;gap:8px}
+button{font:inherit;text-align:left;color:inherit;background:#2c3038;border:1px solid #3d424c;border-radius:6px;padding:8px 10px;cursor:pointer}
+button:hover{background:#373c46}button.main{background:#2b6e4a;border-color:#3d8d62}button.on{outline:2px solid #ffd54f}
+kbd{float:right;opacity:.7;font:12px ui-monospace,monospace}.dim{color:#a3a9b4;font-size:13px;line-height:1.45}hr{width:100%;border:0;border-top:1px solid #3d424c}
+polygon{vector-effect:non-scaling-stroke;stroke-width:2;cursor:pointer}.Au_core{stroke:#ff5a52;fill:#ff5a5226}.SiO2_outer{stroke:#19c3d8;fill:#19c3d814}
+.sel{stroke-width:3.5;stroke-dasharray:6 3}circle{fill:#fff;stroke:#000;vector-effect:non-scaling-stroke;cursor:move}polyline{fill:none;stroke:#ffd54f;stroke-width:2;vector-effect:non-scaling-stroke}
+#msg{min-height:20px;color:#ffd54f}
+</style>
+<header><b id="pos"></b><div id="bar"><div id="fill"></div></div><span id="done"></span></header>
+<div id="stage"><svg id="svg"></svg></div>
+<aside>
+<div id="info" class="dim"></div><div id="msg" role="status"></div>
+<button class="main" data-k="a">Aprobar y seguir<kbd>A</kbd></button>
+<button data-k="n">No es núcleo-cáscara<kbd>N</kbd></button>
+<button data-k="d">Decorada u otra<kbd>D</kbd></button>
+<button data-k="s">Dejar para después<kbd>S</kbd></button><hr>
+<button data-k="1" id="b1">Dibujar núcleo<kbd>1</kbd></button>
+<button data-k="2" id="b2">Dibujar borde de sílice<kbd>2</kbd></button>
+<button data-k="Delete">Borrar selección<kbd>Supr</kbd></button>
+<button data-k="z">Deshacer<kbd>Z</kbd></button><hr>
+<button data-k="ArrowLeft">Anterior<kbd>←</kbd></button><button data-k="ArrowRight">Siguiente<kbd>→</kbd></button>
+<button data-k="u">Ir a la próxima sin revisar<kbd>U</kbd></button>
+<p class="dim">Haz clic en un contorno para seleccionarlo y arrastra sus puntos. Al dibujar, marca puntos con clics y cierra con Enter. Esc cancela.<br><br><span style="color:#ff5a52">Rojo</span>: núcleo de Au. <span style="color:#19c3d8">Azul</span>: borde externo de SiO₂.</p>
+</aside>
+<script>
+const $=id=>document.getElementById(id),svg=$('svg'),NS='http://www.w3.org/2000/svg';
+let T=[],i=0,W=1,H=1,sel=-1,mode=null,draft=[],undo=[],drag=null,busy=false,ready=false,pend=null,pre;
+const el=(n,a)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);return e};
+const px=p=>[p[0]*W/100,p[1]*H/100],str=ps=>ps.map(p=>px(p).join()).join(' ');
+const snap=()=>undo.push(JSON.stringify(T[i].polygons));
+function draw(){const t=T[i];svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.replaceChildren(el('image',{href:'/images/'+t.file,width:W,height:H}));
+ const r=svg.getScreenCTM()?5/svg.getScreenCTM().a:4;
+ const order=t.polygons.map((p,k)=>k).sort((a,b)=>(t.polygons[a].label=='Au_core')-(t.polygons[b].label=='Au_core'));
+ for(const k of order){const p=t.polygons[k],e=el('polygon',{points:str(p.points),class:p.label+(k==sel?' sel':'')});e.onpointerdown=v=>{if(mode)return;v.stopPropagation();sel=k;draw()};svg.append(e)}
+ if(sel>=0&&!mode)t.polygons[sel].points.forEach((q,k)=>{const[x,y]=px(q),c=el('circle',{cx:x,cy:y,r});c.onpointerdown=v=>{v.stopPropagation();snap();drag=k};svg.append(c)});
+ if(mode){svg.append(el('polyline',{points:str(draft)}));for(const q of draft){const[x,y]=px(q);svg.append(el('circle',{cx:x,cy:y,r:r*.7}))}}
+ const done=T.filter(x=>x.reviewed).length,c=t.polygons.filter(p=>p.label=='Au_core').length,o=t.polygons.length-c;
+ $('pos').textContent=`${i+1} / ${T.length}`;$('done').textContent=`${done} revisadas`;$('fill').style.width=100*done/T.length+'%';
+ $('info').textContent=`${t.reviewed?'Ya revisada ('+t.choice+')':'Propuesta: '+t.choice} · ${c} núcleos, ${o} bordes · ${t.source}`;
+ $('b1').classList.toggle('on',mode=='Au_core');$('b2').classList.toggle('on',mode=='SiO2_outer')}
+function go(n){if(n<0||n>=T.length)return;i=n;sel=-1;mode=null;draft=[];undo=[];ready=false;const m=new Image();m.onload=()=>{if(T[i].file!=m.dataset.f)return;W=m.naturalWidth;H=m.naturalHeight;ready=true;draw();const q=pend;pend=null;if(q)key(q);if(T[i+1])(pre=new Image()).src='/images/'+T[i+1].file};m.dataset.f=T[i].file;m.src='/images/'+T[i].file}
+function next(){for(let k=1;k<=T.length;k++){const n=(i+k)%T.length;if(!T[n].reviewed)return go(n)}$('msg').textContent='Todas revisadas.';draw()}
+async function save(choice){if(busy||!ready)return;const t=T[i],c=t.polygons.filter(p=>p.label=='Au_core').length;
+ if(choice=='core_shell_candidate'&&(!c||c==t.polygons.length)){$('msg').textContent='Para aprobar hace falta al menos un núcleo y un borde de sílice.';return}
+ busy=true;try{const r=await fetch('/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:t.id,choice,width:W,height:H,polygons:t.polygons})});
+ if(!r.ok)throw Error((await r.json()).error||r.status);t.reviewed=true;t.choice=choice;$('msg').textContent='';next()}catch(e){$('msg').textContent='No se guardó: '+e.message}finally{busy=false}}
+const at=v=>{const p=new DOMPoint(v.clientX,v.clientY).matrixTransform(svg.getScreenCTM().inverse());return[Math.min(100,Math.max(0,100*p.x/W)),Math.min(100,Math.max(0,100*p.y/H))]};
+svg.onpointerdown=v=>{if(mode)draft.push(at(v));else sel=-1;draw()};
+window.onpointermove=v=>{if(drag!==null){T[i].polygons[sel].points[drag]=at(v);draw()}};window.onpointerup=()=>drag=null;
+function key(k){if(!ready){pend=k;return}const t=T[i];
+ if(k=='a')save('core_shell_candidate');else if(k=='n')save('not_core_shell');else if(k=='d')save('decorated_or_other');
+ else if(k=='s'||k=='ArrowRight')go(i+1);else if(k=='ArrowLeft')go(i-1);else if(k=='u')next();
+ else if(k=='1'||k=='2'){mode=k=='1'?'Au_core':'SiO2_outer';draft=[];sel=-1;draw()}
+ else if(k=='Enter'&&mode){if(draft.length>2){snap();t.polygons.push({label:mode,points:draft})}mode=null;draft=[];draw()}
+ else if(k=='Escape'){mode=null;draft=[];sel=-1;draw()}
+ else if((k=='Delete'||k=='Backspace')&&sel>=0){snap();t.polygons.splice(sel,1);sel=-1;draw()}
+ else if(k=='z'){if(mode)draft.pop();else if(undo.length){t.polygons=JSON.parse(undo.pop());sel=-1}draw()}}
+window.onkeydown=v=>{if(v.ctrlKey||v.metaKey||v.altKey||v.repeat)return;const k=v.key.length==1?v.key.toLowerCase():v.key;if(k=='Enter')v.preventDefault();key(k)};
+document.querySelectorAll('button').forEach(b=>b.onclick=()=>{b.blur();key(b.dataset.k)});window.onresize=()=>ready&&draw();
+fetch('/tasks').then(r=>r.json()).then(d=>{T=d;const n=T.findIndex(x=>!x.reviewed);go(n<0?0:n)});
+</script></html>

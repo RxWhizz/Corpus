@@ -6,6 +6,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+from common_training import portable_path
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SUMMARY = ROOT / "data" / "interim" / "figures" / "triaged" / "manual_review_summary.csv"
@@ -16,7 +17,7 @@ IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp", ".bmp"}
 
 def rel(path):
     try:
-        return str(Path(path).resolve().relative_to(ROOT))
+        return Path(path).resolve().relative_to(ROOT).as_posix()
     except Exception:
         return str(path)
 
@@ -214,7 +215,7 @@ def run(summary_path, separated_dir, cvat_dir, clean=False):
     for row in rows:
         if row.get("manual_label") != "tem":
             continue
-        source = ROOT / row["file_path"]
+        source = ROOT / portable_path(row["file_path"])
         if not source.exists() or source.suffix.lower() not in IMAGE_SUFFIXES:
             continue
         stem = safe_stem(source.stem)

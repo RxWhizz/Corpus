@@ -23,7 +23,7 @@ PREDICTED_BY_FOLDER = {
 
 def rel(path):
     try:
-        return str(Path(path).resolve().relative_to(ROOT))
+        return Path(path).resolve().relative_to(ROOT).as_posix()
     except Exception:
         return str(path)
 

@@ -585,6 +585,7 @@
                     <button id="downloadAcceptedButton">Descargar aceptados</button>
                     <button id="extractFiguresButton" class="secondary">Extraer figuras</button>
                     <button id="triageFiguresButton" class="secondary">Triage figuras</button>
+                    <button id="runSemiautoPipelineButton" class="secondary">Pipeline semi-auto</button>
                 </div>
                 <progress id="corpusProgress" max="1" style="display:none;width:100%;margin-top:10px;"></progress>
             </div>
@@ -610,6 +611,10 @@
                     </div>
                 </div>
                 <div class="image-list" id="triageList" style="max-height:220px;margin:10px 0;"></div>
+                <div class="actions">
+                    <button id="buildReviewBatchButton">Crear lote de revisión</button>
+                    <button id="buildLabelStudioButton" class="secondary">Crear paquete Label Studio</button>
+                </div>
                 <div class="gallery">
                     <div>
                         <div class="image-list" id="imageList"></div>
@@ -706,9 +711,17 @@
 
             <div class="section">
                 <h2>6. Exportar</h2>
+                <div class="grid">
+                    <div>
+                        <label for="labelStudioExportPath">Export JSON de Label Studio</label>
+                        <input id="labelStudioExportPath" placeholder="data/annotations/label_studio_core_shell_v0/result.json">
+                    </div>
+                </div>
                 <div class="actions">
+                    <button id="importLabelStudioButton" class="secondary">Importar Label Studio</button>
                     <button id="exportCocoButton">Exportar COCO</button>
                     <button id="exportYoloButton" class="secondary">Exportar YOLO-seg</button>
+                    <button id="auditReadinessButton" class="secondary">Auditar readiness IA</button>
                     <button id="auditButton" class="secondary">Generar informe de auditoría</button>
                 </div>
             </div>

@@ -46,6 +46,11 @@ BLOCKED_LICENSE_HINTS = ("nc", "nd", "noncommercial", "no derivatives")
 REVIEW_STATUSES = {"needs_review", "uncertain", "ambiguous", "ignore", "ignored", "difficult"}
 
 
+def portable_path(value):
+    """Return a Path for a manifest value written on either Windows or Linux."""
+    return Path(str(value or "").replace("\\", "/"))
+
+
 def load_json(path):
     return json.loads(Path(path).read_text(encoding="utf-8"))
 

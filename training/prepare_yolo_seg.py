@@ -14,6 +14,7 @@ from common_training import (
     layers_for,
     load_json,
     normalize_polygon,
+    portable_path,
     read_csv,
     resolve_image_path,
     safe_stem,
@@ -44,7 +45,7 @@ def corpus_image_index():
     for row in rows:
         file_path = row.get("file_path", "")
         if file_path:
-            by_name[Path(file_path).name] = row
+            by_name[portable_path(file_path).name] = row
         if row.get("image_id"):
             by_id[row["image_id"]] = row
     return by_name, by_id
@@ -75,7 +76,7 @@ def annotations_by_image(coco, category_map):
     return grouped, skipped_by_image, warnings
 
 
-def prepare_yolo(coco_path, output_dir):
+def prepare_yolo(coco_path, output_dir, require_both_classes=True):
     coco = load_json(coco_path)
     category_map, unknown = category_mapping(coco.get("categories", []))
     if unknown:
@@ -121,12 +122,20 @@ def prepare_yolo(coco_path, output_dir):
                     continue
                 label_lines.append(" ".join([str(class_id)] + [f"{value:.6f}" for value in normalized]))
                 class_name = CLASS_NAMES[class_id]
-                class_counts[class_name] += 1
                 image_class_counts[class_name] += 1
 
         if not label_lines:
             skipped_without_labels += 1
             continue
+        if require_both_classes and not all(image_class_counts[class_name] > 0 for class_name in CLASS_NAMES):
+            skipped_without_labels += 1
+            warnings.append(
+                f"Image {image.get('id')} skipped: core-shell training requires both "
+                "Au_core and SiO2_outer labels."
+            )
+            continue
+        for class_name, count in image_class_counts.items():
+            class_counts[class_name] += count
 
         stem = f"{image.get('id')}_{safe_stem(Path(source_path).stem)}"
         image_target = output_dir / "images" / split / f"{stem}{source_path.suffix.lower()}"
@@ -219,9 +228,14 @@ def main():
     parser = argparse.ArgumentParser(description="Prepare an Ultralytics YOLO instance-segmentation dataset.")
     parser.add_argument("--coco", default=str(DEFAULT_IMPORTED_COCO))
     parser.add_argument("--out", default=str(DEFAULT_YOLO_DIR))
+    parser.add_argument(
+        "--allow-single-class-images",
+        action="store_true",
+        help="Allow images that contain only Au_core or only SiO2_outer. Off by default for core-shell training.",
+    )
     args = parser.parse_args()
 
-    print(prepare_yolo(args.coco, args.out))
+    print(prepare_yolo(args.coco, args.out, require_both_classes=not args.allow_single_class_images))
 
 
 if __name__ == "__main__":
