@@ -87,7 +87,6 @@ def prepare_yolo(coco_path, output_dir, require_both_classes=True):
     annotations, skipped_by_image, warnings = annotations_by_image(coco, category_map)
 
     image_infos = []
-    groups = set()
     for image in coco.get("images", []):
         image_id = image.get("id")
         file_name = image.get("file_name", "")
@@ -99,9 +98,8 @@ def prepare_yolo(coco_path, output_dir, require_both_classes=True):
         group = corpus_row.get("source_id") or image.get("source_id") or image.get("metadata", {}).get("source_id") or Path(file_name).stem
         split = corpus_row.get("split") or image.get("split") or image.get("metadata", {}).get("split") or ""
         image_infos.append((image, source_path, corpus_row, group, split))
-        groups.add(group)
 
-    ranked_groups = sorted(groups, key=stable_hash)
+    exportable = []
     manifest = []
     exported_images = 0
     exported_labels = 0
@@ -109,7 +107,6 @@ def prepare_yolo(coco_path, output_dir, require_both_classes=True):
     class_counts = dict.fromkeys(CLASS_NAMES, 0)
 
     for image, source_path, corpus_row, group, split in image_infos:
-        split = split if split in {"train", "val", "test"} else split_for_group(group, ranked_groups)
         width = int(image.get("width") or corpus_row.get("width") or 0)
         height = int(image.get("height") or corpus_row.get("height") or 0)
         label_lines = []
@@ -134,6 +131,14 @@ def prepare_yolo(coco_path, output_dir, require_both_classes=True):
                 "Au_core and SiO2_outer labels."
             )
             continue
+        exportable.append((image, source_path, corpus_row, group, split, label_lines, image_class_counts))
+
+    # Only sources that reach the dataset take part in the split. Ranking the rest
+    # too can leave val or test empty while their share goes to unlabelled sources.
+    ranked_groups = sorted({group for _, _, _, group, _, _, _ in exportable}, key=stable_hash)
+
+    for image, source_path, corpus_row, group, split, label_lines, image_class_counts in exportable:
+        split = split if split in {"train", "val", "test"} else split_for_group(group, ranked_groups)
         for class_name, count in image_class_counts.items():
             class_counts[class_name] += count
 

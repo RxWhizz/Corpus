@@ -272,6 +272,49 @@ def test_prepare_yolo_requires_both_core_shell_classes(tmp_path):
     )
 
 
+def test_prepare_yolo_splits_only_sources_with_ready_labels(tmp_path):
+    square = [10, 10, 80, 10, 80, 80, 10, 80]
+    ready, pending = {}, {"review_status": "needs_review"}
+    both = [(0, ready), (1, ready)]
+    labelled = {f"labelled_{n}": both for n in range(4)}
+    without_ready_labels = {
+        # With four, ranking every source left val empty for these names.
+        **{f"empty_{n}": [] for n in range(4)},
+        "pending": [(0, pending), (1, pending)],
+        "core_only": [(0, ready)],
+    }
+
+    def exported_splits(name, sources):
+        images, annotations = [], []
+        for image_id, (source, labels) in enumerate(sources.items(), start=1):
+            path = png(tmp_path / "images" / f"{source}.png")
+            images.append(
+                {"id": image_id, "file_name": str(path), "width": 120, "height": 100, "source_id": source}
+            )
+            for category_id, attributes in labels:
+                annotations.append(
+                    {
+                        "id": len(annotations) + 1,
+                        "image_id": image_id,
+                        "category_id": category_id,
+                        "segmentation": [square],
+                        "attributes": attributes,
+                    }
+                )
+        categories = [{"id": 0, "name": "Au_core"}, {"id": 1, "name": "SiO2_outer"}]
+        coco = tmp_path / f"{name}.json"
+        coco.write_text(
+            json.dumps({"images": images, "annotations": annotations, "categories": categories}), encoding="utf-8"
+        )
+        prepare_yolo(coco, tmp_path / name)
+        with (tmp_path / name / "manifest.csv").open(encoding="utf-8", newline="") as handle:
+            return {row["source_id"]: row["split"] for row in csv.DictReader(handle)}
+
+    expected = exported_splits("labelled_only", labelled)
+    assert sorted(expected.values()) == ["train", "train", "train", "val"]
+    assert exported_splits("mixed", {**without_ready_labels, **labelled}) == expected
+
+
 def test_review_batch_reads_manifests_written_on_windows(tmp_path):
     triage = tmp_path / "triaged"
     (triage / "tem").mkdir(parents=True)
