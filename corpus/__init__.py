@@ -10,6 +10,14 @@ Electron, without a display, and without any machine-learning dependency:
 - :mod:`corpus.review` -- confidence scoring, review status, overlays
 - :mod:`corpus.io` -- image reading and legacy export files
 - :mod:`corpus.validation` -- Corpus vs. reference agreement metrics
+- :mod:`corpus.pipeline` -- the whole measurement of one image, shared by every interface
+
+On top of it, for scripts and AI assistants:
+
+- :mod:`corpus.api` -- typed functions; start here to use Corpus from Python
+- :mod:`corpus.cli` -- the ``corpus`` command
+- :mod:`corpus.mcp` -- the MCP server
+- :mod:`corpus.models` -- official models: licence, download and verification
 
 ``measurement_modes.py`` at the repository root remains the CLI contract used
 by the Electron main process and re-exports these names for compatibility.
@@ -30,4 +38,4 @@ __all__ = [
     "__version__",
 ]
 
-__version__ = "1.1.2"
+__version__ = "1.2.0"

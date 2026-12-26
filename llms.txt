@@ -1,0 +1,31 @@
+# Corpus
+
+> Open-source nanoparticle metrology for transmission electron microscopy (TEM) images. It segments
+> and counts nanoparticles and measures core diameter, outer diameter and shell thickness, with the
+> calibration, settings and review status of every result. It runs locally as an MCP server, a
+> command, a Python library or a desktop application.
+
+Corpus does the measuring; a language model only operates it. The physical scale must come from the
+researcher. Agreement with blind expert measurements on real TEM images has not been established.
+
+Install: `python -m pip install "corpus-tem[mcp] @ git+https://github.com/RxWhizz/Corpus.git"`
+
+## For AI agents
+
+- [Agent guide](https://github.com/RxWhizz/Corpus/blob/main/AGENTS.md): when to use Corpus and the rules for reporting results
+- [Complete workflow](https://github.com/RxWhizz/Corpus/blob/main/docs/agent-integration.md): from a micrograph to annotated images, tables and a summary
+- [MCP server](https://github.com/RxWhizz/Corpus/blob/main/docs/mcp.md): tools, client setup and security
+- [Command line](https://github.com/RxWhizz/Corpus/blob/main/docs/cli.md): commands, JSON output and exit codes
+- [Python API](https://github.com/RxWhizz/Corpus/blob/main/docs/api.md): functions, options, errors and result files
+
+## Science
+
+- [README](https://github.com/RxWhizz/Corpus/blob/main/README.md): features, model performance and limitations
+- [Validation guide](https://github.com/RxWhizz/Corpus/blob/main/docs/validation/README.md): comparing with reference measurements
+- [Demo dataset](https://github.com/RxWhizz/Corpus/blob/main/Examples/demo_dataset/README.md): synthetic images with exact dimensions
+
+## Cite
+
+- [Software](https://doi.org/10.5281/zenodo.25651732): MIT
+- [Model](https://doi.org/10.5281/zenodo.25651702): AGPL-3.0
+- [Dataset](https://doi.org/10.5281/zenodo.25651650): CC BY; see each image

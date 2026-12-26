@@ -13,6 +13,34 @@ All notable changes to Corpus are documented here. The format follows
 - Replace the placeholder maintainer email in `package.json` before publishing
   `.deb`/`.rpm` packages (see `AUTHORS.md`).
 
+## [1.2.0] - Unreleased
+
+### Added
+
+- **AI assistants can run the whole analysis.** `corpus-mcp` is a local MCP server with 12 tools,
+  installed with `corpus-tem[mcp]`. It only reads the folders you allow.
+- **`corpus` command** to inspect, measure, count, export and validate, with JSON output and
+  documented exit codes. It never asks questions.
+- **Python API** in `corpus.api`, with typed options and errors.
+- **Batches** with a calibration and a sample for each image. One bad image does not stop the rest.
+- **One folder per run**, so results are never overwritten: PNG masks, CSV tables, COCO annotations,
+  size figures and a ZIP package.
+- **Calibration states** `verified`, `provided`, `auto_detected` and `none`. A detected bar is never
+  verified, and without a scale Corpus can measure in pixels.
+- **Particle count** that does not count a core and its outer contour twice.
+- **Official model registry**: `corpus models download` asks for the licence and verifies the file.
+- Guides for assistants in `AGENTS.md`, `llms.txt` and `docs/`.
+
+### Changed
+
+- **The fingerprint of AI runs covers every inference setting** and the full checksum of the model.
+  AI fingerprints of earlier versions are not comparable; classical ones do not change.
+- The measurement code moved from `measurement_modes.py` to `corpus/pipeline.py`. The options, files
+  and results of `corpus-measure` and the application do not change.
+- Ultralytics runs without network access or automatic installations while measuring. Set
+  `YOLO_OFFLINE` or `YOLO_AUTOINSTALL` to decide otherwise.
+- A model that does not segment, or a damaged file, gives a clear error.
+
 ## [1.1.2] - 2026-12-26
 
 ### Fixed
@@ -153,6 +181,7 @@ measurement features.
   frame, and a genuinely unusable canvas raises a clear message.
 
 [Unreleased]: https://github.com/RxWhizz/Corpus/compare/v1.1.2...HEAD
+[1.2.0]: https://github.com/RxWhizz/Corpus/compare/v1.1.2...HEAD
 [1.1.2]: https://github.com/RxWhizz/Corpus/releases/tag/v1.1.2
 [1.1.1]: https://github.com/RxWhizz/Corpus/releases/tag/v1.1.1
 [1.1.0]: https://doi.org/10.5281/zenodo.25651733

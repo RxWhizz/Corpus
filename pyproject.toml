@@ -16,7 +16,7 @@ requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 authors = [{ name = "Luis Gerardo Ochoa Balderrama" }]
-keywords = ["TEM", "nanoparticles", "core-shell", "metrology", "image segmentation"]
+keywords = ["TEM", "nanoparticles", "core-shell", "metrology", "image segmentation", "MCP"]
 classifiers = [
     "Intended Audience :: Science/Research",
     "Operating System :: OS Independent",

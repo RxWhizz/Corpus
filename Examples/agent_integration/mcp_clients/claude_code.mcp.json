@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "corpus": {
+      "type": "stdio",
+      "command": "corpus-mcp",
+      "args": ["--allow-dir", "."]
+    }
+  }
+}
