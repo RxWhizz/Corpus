@@ -92,6 +92,49 @@ class TestSettingsFingerprint:
         assert fingerprint["image_sha256"] == file_sha256(written_image)
 
 
+AI_SETTINGS = {
+    **BASE_SETTINGS,
+    "units": "nm",
+    "backend": "ai",
+    "model": "weights.pt:0123abcd",
+    "model_sha256": "0123abcd" * 8,
+    "ai_confidence": 0.25,
+    "iou_threshold": 0.65,
+    "imgsz_requested": 1024,
+    "auto_image_size": True,
+    "mask_cleanup": True,
+    "cleanup_opening_fraction": 0.2,
+    "device": "",
+    "limits_not_applied": [],
+}
+
+
+class TestModelFingerprint:
+    @pytest.mark.parametrize(("name", "value"), [
+        ("backend", "hybrid"), ("model_sha256", "f" * 64), ("ai_confidence", 0.5), ("iou_threshold", 0.5),
+        ("imgsz_requested", 640), ("auto_image_size", False), ("mask_cleanup", False),
+        ("cleanup_opening_fraction", 0.3), ("device", "cpu"), ("limits_not_applied", ["au_min_radius"]),
+    ])
+    def test_every_inference_setting_counts(self, name, value):
+        assert settings_fingerprint({**AI_SETTINGS, name: value}) != settings_fingerprint(AI_SETTINGS)
+
+    def test_the_weights_count_and_their_file_name_does_not(self):
+        assert settings_fingerprint({**AI_SETTINGS, "model": "copy.pt:0123abcd"}) == settings_fingerprint(AI_SETTINGS)
+
+    def test_classical_fingerprints_did_not_change(self):
+        # Published results of Corpus 1.0 and 1.1 must still match a repeated run.
+        with_new_keys = {**AI_SETTINGS, "backend": "classical"}
+        assert settings_fingerprint(with_new_keys) == settings_fingerprint(BASE_SETTINGS)
+        assert settings_fingerprint(BASE_SETTINGS) == "e71c1055a91653242ed9e276a3fc41a93aca2ac8b84b2ff687dced2c97f15476"
+
+    def test_pixels_and_nanometres_differ(self):
+        assert settings_fingerprint({**BASE_SETTINGS, "units": "px"}) != settings_fingerprint(BASE_SETTINGS)
+
+    def test_the_extended_list_states_its_version(self, written_image):
+        assert run_fingerprint(written_image, AI_SETTINGS, "1.2.0")["settings_schema"] == 2
+        assert "settings_schema" not in run_fingerprint(written_image, BASE_SETTINGS, "1.2.0")
+
+
 class TestPureFunctionDeterminism:
     def test_repeated_measurement_of_one_image_is_identical(self, noisy_particles, default_filters):
         def measure():

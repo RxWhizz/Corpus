@@ -35,8 +35,12 @@ dependencies = [
 [project.optional-dependencies]
 # Runtime for the optional AI backend. Ultralytics is licensed under AGPL-3.0.
 ai = ["ultralytics>=8.3"]
+# MCP server for AI assistants. The SDK needs Python 3.11; the rest of Corpus does not.
+mcp = ["mcp>=2.0,<3; python_version >= '3.11'"]
 
 [project.scripts]
+corpus = "corpus.cli:main"
+corpus-mcp = "corpus.mcp.server:main"
 corpus-measure = "measurement_modes:cli"
 corpus-validate = "corpus.validation.__main__:main"
 

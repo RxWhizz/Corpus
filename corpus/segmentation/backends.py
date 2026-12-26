@@ -15,10 +15,10 @@ flag, so a measurement can always be traced back to how its mask was obtained::
 """
 
 import contextlib
-import hashlib
 import os
 import sys
 import tempfile
+import threading
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -26,7 +26,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from corpus.errors import CorpusError
+from corpus.errors import ModelError
+from corpus.io.provenance import file_sha256
 from corpus.segmentation.binarize import particle_binary, sio2_mask, to_gray
 from corpus.segmentation.cleanup import DEFAULT_OPENING_FRACTION, clean_instance_mask
 from corpus.segmentation.watershed import watershed_split_contours
@@ -53,21 +54,24 @@ AUTO_IMGSZ_STEPS = (832, 640, 512, 416, 320)
 DEFAULT_OVERLAP_IOU = 0.65
 
 
-def _sha256_prefix(path, length=8):
-    digest = hashlib.sha256()
-    with Path(path).open("rb") as handle:
-        for chunk in iter(lambda: handle.read(65536), b""):
-            digest.update(chunk)
-    return digest.hexdigest()[:length]
+#: Ultralytics runs a model through state shared by the whole object, and Corpus swaps
+#: ``sys.stdout`` around each call, so inference runs one image at a time per process.
+_INFERENCE_LOCK = threading.Lock()
 
 
-def _model_version_for(model_path):
+def _model_identity(model_path):
+    """``(short version, full SHA-256)`` of a weights file; no hash if it does not exist."""
     if not model_path:
-        return ""
+        return "", ""
     path = Path(model_path)
     if path.is_file():
-        return f"{path.name}:{_sha256_prefix(path)}"
-    return path.name
+        digest = file_sha256(path)
+        return f"{path.name}:{digest[:8]}", digest
+    return path.name, ""
+
+
+def _class_names(names):
+    return [str(name) for name in (names.values() if isinstance(names, dict) else names or [])]
 
 
 def _canonical_class_name(raw_name):
@@ -330,18 +334,18 @@ class YOLOSegBackend(SegmentationBackend):
         self.apply_cleanup = bool(apply_cleanup)
         self.opening_fraction = float(opening_fraction)
         self._model = model
-        self._model_version = _model_version_for(self.model_path) if self.model_path else (
-            "injected_model" if model is not None else ""
-        )
+        self._model_version, self._model_sha256 = _model_identity(self.model_path)
+        if not self.model_path and model is not None:
+            self._model_version = "injected_model"
 
     def _load_model(self):
         if self._model is not None:
             return self._model
         if not self.model_path:
-            raise CorpusError("YOLOSegBackend requires a model_path (.pt weights).")
+            raise ModelError("YOLOSegBackend requires a model_path (.pt weights).")
         weights = Path(self.model_path)
         if not weights.exists():
-            raise CorpusError(f"YOLO-seg model weights not found: {weights}")
+            raise ModelError(f"YOLO-seg model weights not found: {weights}")
         if not os.environ.get("YOLO_CONFIG_DIR"):
             default_cfg = Path.home() / ".config" / "Ultralytics"
             if not (default_cfg.exists() and os.access(default_cfg, os.W_OK)):
@@ -351,22 +355,35 @@ class YOLOSegBackend(SegmentationBackend):
         os.environ.setdefault("MKL_CBWR", "COMPATIBLE")
         os.environ.setdefault("OMP_NUM_THREADS", "4")
         os.environ.setdefault("MKL_NUM_THREADS", "4")
+        # Measuring needs no network: no update checks, no usage reports, no packages
+        # installed behind the user's back.
+        os.environ.setdefault("YOLO_OFFLINE", "true")
+        os.environ.setdefault("YOLO_AUTOINSTALL", "false")
         with contextlib.redirect_stdout(sys.stderr):
             try:
                 from ultralytics import YOLO
             except ImportError as error:
-                raise CorpusError(
+                raise ModelError(
                     "AI segmentation requires 'ultralytics' (pip install ultralytics)."
                 ) from error
-            self._model = YOLO(str(weights))
-        if not self._model_version:
-            self._model_version = _model_version_for(weights)
+            try:
+                loaded = YOLO(str(weights))
+            except Exception as error:
+                raise ModelError(f"Could not load the model {weights.name}: {error}") from error
+            if getattr(loaded, "task", "segment") != "segment":
+                raise ModelError(f"{weights.name} is a {loaded.task} model; Corpus needs a segmentation one.")
+            self._model = loaded
+        if not self._model_sha256:  # the file appeared after this object was created
+            self._model_version, self._model_sha256 = _model_identity(weights)
         return self._model
 
     def predict(self, image, **options):
         if image is None or getattr(image, "ndim", 0) < 2:
             raise ValueError("image must be a valid 2-D or 3-D array.")
-        model = self._load_model()
+        with _INFERENCE_LOCK:
+            return self._predict(self._load_model(), image, options)
+
+    def _predict(self, model, image, options):
         conf = float(options.get("confidence_threshold", self.confidence_threshold))
         iou = float(options.get("iou_threshold", self.iou_threshold))
         imgsz = int(options.get("imgsz", self.imgsz))
@@ -408,9 +425,14 @@ class YOLOSegBackend(SegmentationBackend):
             model_version=self._model_version,
             metadata={
                 "model_path": self.model_path,
+                "model_sha256": self._model_sha256,
                 "confidence_threshold": conf,
                 "iou_threshold": iou,
                 "imgsz": used_imgsz,
+                "imgsz_requested": imgsz,
+                "model_classes": _class_names(getattr(model, "names", None)),
+                "device": str(device or ""),
+                "device_used": str(getattr(model, "device", "") or ""),
                 "auto_imgsz": auto_imgsz,
                 "apply_cleanup": apply_cleanup,
                 "opening_fraction": opening_fraction if apply_cleanup else 0.0,
@@ -562,6 +584,7 @@ class HybridBackend(SegmentationBackend):
             metadata={
                 **ai_result.metadata,
                 "fallback_used": True,
+                "fallback_reason": "The model proposed no particles.",
                 "fallback_backend": classical_result.backend,
                 "fallback_method": classical_result.method,
             },
