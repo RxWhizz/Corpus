@@ -139,6 +139,38 @@ def resolve_scale(image, scale_length, manual_scale_px, manual_scale_line=None):
         fail(str(error))
 
 
+#: Size (nm) and shape limits, with the value used when none is given.
+LIMIT_DEFAULTS = {
+    "au_min_radius": 1,
+    "au_max_radius": 50,
+    "sio2_min_radius": 20,
+    "sio2_max_radius": 500,
+    "min_circularity": 0,
+    "max_circularity": 1,
+    "min_elongation": 1,
+    "max_elongation": 999,
+}
+
+
+def resolve_limits(args, parser):
+    """Fill in missing limits and record in ``args.unset_limits`` which ones nobody chose.
+
+    The limits of each sample type are tuned for the classical method. Applied to a
+    trained model they would discard correct proposals, so there only the limits
+    chosen by the user count.
+    """
+    unset = {name.strip() for name in args.preset_limits.split(",") if name.strip()}
+    unknown = unset - set(LIMIT_DEFAULTS)
+    if unknown:
+        parser.error(f"unknown limit in --preset-limits: {', '.join(sorted(unknown))}")
+    for name, default in LIMIT_DEFAULTS.items():
+        if getattr(args, name) is None:
+            setattr(args, name, default)
+            unset.add(name)
+    args.unset_limits = unset
+    return args
+
+
 def parse_args():
     parser = argparse.ArgumentParser(description="Measure Au/SiO2 particles without AI.")
     parser.add_argument("--image", required=True)
@@ -148,10 +180,10 @@ def parse_args():
     parser.add_argument("--contrast-strategy", choices=["dark_particles", "bright_shells", "manual_gray_range"], default="dark_particles")
     parser.add_argument("--manual-threshold-min", type=float, default=0)
     parser.add_argument("--manual-threshold-max", type=float, default=255)
-    parser.add_argument("--min-circularity", type=float, default=0)
-    parser.add_argument("--max-circularity", type=float, default=1)
-    parser.add_argument("--min-elongation", type=float, default=1)
-    parser.add_argument("--max-elongation", type=float, default=999)
+    parser.add_argument("--min-circularity", type=float)
+    parser.add_argument("--max-circularity", type=float)
+    parser.add_argument("--min-elongation", type=float)
+    parser.add_argument("--max-elongation", type=float)
     parser.add_argument("--include-holes", default="false")
     parser.add_argument("--review-view", choices=["overlay", "numbered"], default="overlay")
     parser.add_argument("--scale", required=True, type=float)
@@ -160,10 +192,15 @@ def parse_args():
     parser.add_argument("--exclude-edges", default="true")
     parser.add_argument("--watershed", default="auto")
     parser.add_argument("--watershed-min-distance-factor", type=float, default=0.55)
-    parser.add_argument("--au-min-radius", type=float, default=1)
-    parser.add_argument("--au-max-radius", type=float, default=50)
-    parser.add_argument("--sio2-min-radius", type=float, default=20)
-    parser.add_argument("--sio2-max-radius", type=float, default=500)
+    parser.add_argument("--au-min-radius", type=float)
+    parser.add_argument("--au-max-radius", type=float)
+    parser.add_argument("--sio2-min-radius", type=float)
+    parser.add_argument("--sio2-max-radius", type=float)
+    parser.add_argument(
+        "--preset-limits",
+        default="",
+        help="Comma-separated limits filled in by the interface, not by the user. They do not apply to AI proposals.",
+    )
     parser.add_argument("--histogram-bin-width", type=float, default=5)
     parser.add_argument("--backend", choices=["classical", "ai", "hybrid"], default="classical")
     parser.add_argument("--model", default="")
@@ -175,7 +212,7 @@ def parse_args():
         action="store_true",
         help="Always run the AI model at full size, even when large particles would be cropped.",
     )
-    return parser.parse_args()
+    return resolve_limits(parser.parse_args(), parser)
 
 
 def detect_au_contours(image, min_radius_px, max_radius_px, nm_per_px, overlay, ignored_regions, exclude_edges, watershed_enabled=False, watershed_factor=0.55, filter_settings=None):
@@ -475,9 +512,14 @@ def run_ai_segmentation(
     opening_fraction=DEFAULT_OPENING_FRACTION,
     backend=None,
     auto_imgsz=False,
+    unset_limits=(),
 ):
-    """Run AI or hybrid instance segmentation through the Corpus measurement contract."""
-    filter_settings = filter_settings or {}
+    """Run AI or hybrid instance segmentation through the Corpus measurement contract.
+
+    Limits named in ``unset_limits`` were not chosen by the user and do not apply to
+    proposals of the model. They still apply when hybrid falls back to the classical method.
+    """
+    filter_settings = dict(filter_settings or {})
     if backend is None:
         backend = get_backend(
             backend_name,
@@ -488,6 +530,15 @@ def run_ai_segmentation(
             auto_imgsz=auto_imgsz,
         )
     result = backend.predict(image)
+    from_model = not result.metadata.get("fallback_used", False)
+    if from_model:
+        au_min_px = 0 if "au_min_radius" in unset_limits else au_min_px
+        au_max_px = math.inf if "au_max_radius" in unset_limits else au_max_px
+        sio2_min_px = 0 if "sio2_min_radius" in unset_limits else sio2_min_px
+        sio2_max_px = math.inf if "sio2_max_radius" in unset_limits else sio2_max_px
+        for name in ("min_circularity", "max_circularity", "min_elongation", "max_elongation"):
+            if name in unset_limits:
+                filter_settings[name] = 0 if name.startswith("min") else math.inf
 
     inner_contours = []
     outer_contours = []
@@ -519,6 +570,7 @@ def run_ai_segmentation(
             filter_settings=filter_settings,
             image_shape=image.shape,
             backend=result.backend,
+            keep_irregular=from_model,
         )
         if mode in ("au", "both") and inner_contours
         else []
@@ -539,6 +591,7 @@ def run_ai_segmentation(
             filter_settings=filter_settings,
             image_shape=image.shape,
             backend=result.backend,
+            keep_irregular=from_model,
         )
         if mode in ("sio2", "both") and outer_contours
         else []
@@ -617,6 +670,7 @@ def main():
     review_required = False
     model_version = ""
     backend_metadata = {}
+    limits_not_applied = []
     separation_method = "watershed" if watershed_enabled else "contour/hough"
 
     if args.backend in ("ai", "hybrid"):
@@ -639,12 +693,15 @@ def main():
             apply_cleanup=not args.no_mask_cleanup,
             opening_fraction=args.cleanup_opening_fraction,
             auto_imgsz=not args.no_auto_image_size,
+            unset_limits=args.unset_limits,
         )
         active_backend = seg_result.backend
         review_required = seg_result.review_required
         model_version = seg_result.model_version
         backend_metadata = seg_result.metadata
         separation_method = seg_result.method
+        if not backend_metadata.get("fallback_used", False):
+            limits_not_applied = sorted(args.unset_limits)
     elif args.shape_preset == "spheres":
         objects, class_measurements = run_spheres(image, args.mode, au_min_px, au_max_px, sio2_min_px, sio2_max_px, nm_per_px, overlay, ignored_regions, exclude_edges, watershed_enabled, args.watershed_min_distance_factor, filter_settings)
     elif args.shape_preset == "pellets":
@@ -682,6 +739,7 @@ def main():
     }
     if args.backend in ("ai", "hybrid"):
         fingerprint_settings["auto_image_size"] = not args.no_auto_image_size
+        fingerprint_settings["limits_not_applied"] = limits_not_applied
     fingerprint = run_fingerprint(image_path, fingerprint_settings, CORPUS_VERSION)
     payload = {
         "ok": True,
@@ -705,6 +763,7 @@ def main():
             "auto_image_size": not args.no_auto_image_size,
         },
         "filter_settings": filter_settings,
+        "limits_not_applied": limits_not_applied,
         "corpus_version": CORPUS_VERSION,
         "segmentation_backend": active_backend,
         "review_required": review_required,
