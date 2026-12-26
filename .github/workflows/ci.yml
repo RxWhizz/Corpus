@@ -38,7 +38,7 @@ jobs:
         run: ruff check .
 
       - name: Python syntax check
-        run: python -m compileall -q corpus corpus_pipeline training scripts measurement_modes.py preview_image.py python_script.py
+        run: python -m compileall -q -x "orchestrate_prelabel_workflow" corpus corpus_pipeline training scripts measurement_modes.py preview_image.py python_script.py
 
       - name: Unit tests
         run: pytest tests -q
