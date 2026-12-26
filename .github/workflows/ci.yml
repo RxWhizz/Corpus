@@ -155,3 +155,23 @@ jobs:
         run: |
           test -d dist
           find dist -maxdepth 2 -type d -print
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Measure with the packaged application (Linux, read-only folder)
+        if: runner.os == 'Linux'
+        run: |
+          chmod -R a-w dist/linux-unpacked
+          PYTHON="$(which python)" CORPUS_APP=dist/linux-unpacked/corpus xvfb-run -a npm run qa:gui
+          chmod -R u+w dist/linux-unpacked
+
+      - name: Measure with the packaged application (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: PYTHON="$(python -c 'import sys; print(sys.executable)')" CORPUS_APP=dist/win-unpacked/Corpus.exe npm run qa:gui

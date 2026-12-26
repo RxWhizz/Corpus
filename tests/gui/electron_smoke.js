@@ -6,8 +6,9 @@ const { _electron: electron } = require('playwright');
 const repoRoot = path.resolve(__dirname, '..', '..');
 const qaDir = path.join(repoRoot, 'reports', 'gui_qa');
 const imagePath = path.join(repoRoot, 'Examples', 'demo_dataset', 'images', 'demo_001_core_shell_spheres.png');
-const measurementsPath = path.join(repoRoot, 'measurements.json');
-const processedImagePath = path.join(repoRoot, 'processed_image.jpg');
+const artifactNames = ['measurements.json', 'processed_image.jpg', 'diameters.txt'];
+// Set CORPUS_APP to a packaged executable to test it instead of the clone.
+const packagedApp = process.env.CORPUS_APP ? path.resolve(process.env.CORPUS_APP) : '';
 
 function assertOk(condition, message) {
   assert.strictEqual(Boolean(condition), true, message);
@@ -33,9 +34,32 @@ function findPython() {
 function cleanQaOutputs() {
   fs.rmSync(qaDir, { recursive: true, force: true });
   fs.mkdirSync(qaDir, { recursive: true });
-  for (const artifact of [measurementsPath, processedImagePath, path.join(repoRoot, 'diameters.txt')]) {
-    fs.rmSync(artifact, { force: true });
+  if (packagedApp) return;
+  for (const name of artifactNames) {
+    fs.rmSync(path.join(repoRoot, name), { force: true });
   }
+}
+
+function launchOptions() {
+  const env = {
+    ...process.env,
+    PYTHON: findPython(),
+    CORPUS_OPEN_DEVTOOLS: '0',
+    CORPUS_QA_SAVE_DIALOG_DIR: qaDir,
+  };
+  if (!packagedApp) {
+    return { executablePath: require('electron'), args: ['.'], cwd: repoRoot, env };
+  }
+  const args = [];
+  if (process.platform === 'linux') {
+    // Keep the results out of the real home folder. The sandbox helper of an
+    // unpacked build is not setuid root, so Chromium would refuse to start.
+    env.HOME = path.join(qaDir, 'home');
+    env.XDG_CONFIG_HOME = path.join(env.HOME, '.config');
+    fs.mkdirSync(env.XDG_CONFIG_HOME, { recursive: true });
+    args.push('--no-sandbox');
+  }
+  return { executablePath: packagedApp, args, cwd: qaDir, env };
 }
 
 async function waitForCanvasReady(page) {
@@ -60,18 +84,8 @@ async function clickImagePointOnScaleCanvas(page, imageX, imageY) {
 async function run() {
   cleanQaOutputs();
 
-  const electronPath = require('electron');
-  const app = await electron.launch({
-    executablePath: electronPath,
-    args: ['.'],
-    cwd: repoRoot,
-    env: {
-      ...process.env,
-      PYTHON: findPython(),
-      CORPUS_OPEN_DEVTOOLS: '0',
-      CORPUS_QA_SAVE_DIALOG_DIR: qaDir,
-    },
-  });
+  const startedAt = Date.now();
+  const app = await electron.launch(launchOptions());
 
   const report = {
     ok: false,
@@ -119,7 +133,25 @@ async function run() {
     }, null, { timeout: 60000 });
     report.checks.push('image processed and measurement UI populated');
 
+    const measurementsPath = await page.evaluate(() => currentPayload.measurements_path);
+    const processedImagePath = path.join(path.dirname(measurementsPath), 'processed_image.jpg');
+    const appInfo = await app.evaluate(({ app: electronApp }) => ({
+      packaged: electronApp.isPackaged,
+      folder: electronApp.getAppPath(),
+      documents: electronApp.getPath('documents'),
+    }));
+    assertOk(appInfo.packaged === Boolean(packagedApp), 'the wrong kind of application was tested');
+    const expectedDir = packagedApp ? path.join(appInfo.documents, 'Corpus') : repoRoot;
+    assert.strictEqual(path.dirname(measurementsPath), expectedDir, 'results were saved in the wrong folder');
+    if (packagedApp) {
+      for (const name of artifactNames) {
+        assertOk(!fs.existsSync(path.join(appInfo.folder, name)), `${name} was written in the application folder`);
+      }
+    }
+    report.checks.push(`results saved in ${expectedDir}`);
+
     assertOk(fs.existsSync(measurementsPath), 'measurements.json was not written');
+    assertOk(fs.statSync(measurementsPath).mtimeMs >= startedAt - 2000, 'measurements.json is from an earlier run');
     assertOk(fs.existsSync(processedImagePath), 'processed_image.jpg was not written');
     const payload = JSON.parse(fs.readFileSync(measurementsPath, 'utf8'));
     assertOk(payload.ok, 'measurement payload is not ok');

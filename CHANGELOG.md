@@ -13,6 +13,23 @@ All notable changes to Corpus are documented here. The format follows
 - Replace the placeholder maintainer email in `package.json` before publishing
   `.deb`/`.rpm` packages (see `AUTHORS.md`).
 
+## [1.1.2] - unreleased
+
+### Fixed
+
+- **Installed copies can measure from a read-only folder.** The application saved
+  its results next to its own code, which failed in the Linux AppImage and could
+  fail in `Program Files`. Installed copies now use the `Corpus` folder inside the
+  user's documents, or the folder set in `CORPUS_RESULTS_DIR`. Running from the
+  source code does not change.
+- The dataset tools explain that they need the source code when the application
+  folder is read-only.
+
+### Added
+
+- Releases are only published after the packaged application measures a demo image
+  on Linux, from a read-only folder, and on Windows.
+
 ## [1.1.1] - 2026-12-26
 
 This version also brings to the installers everything listed under 1.1.0, which was
@@ -135,7 +152,8 @@ measurement features.
   `low >= high` from the placement draw. Particle size is now clamped to the
   frame, and a genuinely unusable canvas raises a clear message.
 
-[Unreleased]: https://github.com/RxWhizz/Corpus/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/RxWhizz/Corpus/compare/v1.1.2...HEAD
+[1.1.2]: https://github.com/RxWhizz/Corpus/releases/tag/v1.1.2
 [1.1.1]: https://github.com/RxWhizz/Corpus/releases/tag/v1.1.1
 [1.1.0]: https://doi.org/10.5281/zenodo.25651733
 [1.0.0]: https://github.com/RxWhizz/Corpus/releases/tag/v1.0.0
