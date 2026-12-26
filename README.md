@@ -5,7 +5,7 @@
 **Nanoparticle metrology and dataset curation for TEM images**
 
 [![CI](https://github.com/RxWhizz/Corpus/actions/workflows/ci.yml/badge.svg)](https://github.com/RxWhizz/Corpus/actions/workflows/ci.yml)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25651733.svg)](https://doi.org/10.5281/zenodo.25651733)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25651732.svg)](https://doi.org/10.5281/zenodo.25651732)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
 
@@ -55,7 +55,7 @@ The software, the trained model and its images are archived on Zenodo.
 
 | Record | DOI | Licence |
 |---|---|---|
-| Corpus 1.1.0 (software) | [10.5281/zenodo.25651733](https://doi.org/10.5281/zenodo.25651733) | MIT |
+| Corpus (software, all versions) | [10.5281/zenodo.25651732](https://doi.org/10.5281/zenodo.25651732) | MIT |
 | Corpus v10 (YOLO11s-seg weights) | [10.5281/zenodo.25651702](https://doi.org/10.5281/zenodo.25651702) | AGPL-3.0 |
 | Core-shell TEM dataset (214 images, 76 articles) | [10.5281/zenodo.25651650](https://doi.org/10.5281/zenodo.25651650) | CC BY; see each image |
 
@@ -93,9 +93,9 @@ npm.cmd run start
 Corpus uses the Python in `.venv` when there is one. To use another, set the
 `PYTHON` environment variable to its full path.
 
-Installers for Windows and Linux are available for
-[version 1.0.0](https://github.com/RxWhizz/Corpus/releases/tag/v1.0.0), which
-does not include AI segmentation. They also need Python with the packages in
+Installers for Windows and Linux are on the
+[Releases](https://github.com/RxWhizz/Corpus/releases) page. Version 1.0.0 does not
+include AI segmentation. They also need Python with the packages in
 `requirements.txt`.
 
 ## Quick start
@@ -126,7 +126,8 @@ Both give four paired particles, with a mean core diameter of 39.5 nm, outer
 diameter of 105.0 nm and shell thickness of 32.8 nm.
 
 > **Set the radius limits for your sample.** They decide which particles are
-> measured, and the values filled in by each shape are only a starting point.
+> measured with the classical method, and the values filled in by each shape are
+> only a starting point.
 
 ## AI segmentation
 
@@ -141,9 +142,8 @@ python measurement_modes.py --image image.png --scale 100 --manual-scale-px 267 
 ```
 
 In the application, set **Motor de segmentación** to *IA* and choose the `.pt`
-file. Then use the *Advanced* workflow and widen the limits under **Particle
-Filters**: they also apply to the model, and the default values can discard
-correct proposals.
+file. The size and shape limits of each sample type do not apply to the model;
+only those you change under **Particle Filters** do.
 
 **Performance of the published model**
 
@@ -250,22 +250,23 @@ If you use Corpus in published work, please cite the version you used and report
 the calibration method, the settings and the share of detections accepted in review.
 
 > Ochoa Balderrama, L. G. (2026). *Corpus: TEM nanoparticle metrology and dataset
-> curation* (Version 1.1.0) [Computer software]. Zenodo.
-> https://doi.org/10.5281/zenodo.25651733
+> curation* (Version 1.1.1) [Computer software]. Zenodo.
+> https://doi.org/10.5281/zenodo.25651732
 
 ```bibtex
 @software{ochoa_corpus_2026,
   author    = {Ochoa Balderrama, Luis Gerardo},
   title     = {Corpus: {TEM} nanoparticle metrology and dataset curation},
   year      = {2026},
-  version   = {1.1.0},
+  version   = {1.1.1},
   publisher = {Zenodo},
-  doi       = {10.5281/zenodo.25651733},
-  url       = {https://doi.org/10.5281/zenodo.25651733}
+  doi       = {10.5281/zenodo.25651732},
+  url       = {https://doi.org/10.5281/zenodo.25651732}
 }
 ```
 
-If you use the model or the images, please cite their records as well:
+This DOI covers all versions and leads to the latest. Each version also has its own on
+Zenodo. If you use the model or the images, please cite their records as well:
 [10.5281/zenodo.25651702](https://doi.org/10.5281/zenodo.25651702) and
 [10.5281/zenodo.25651650](https://doi.org/10.5281/zenodo.25651650).
 
