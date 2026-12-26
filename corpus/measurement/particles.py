@@ -25,7 +25,7 @@ from corpus.measurement.geometry import (
 )
 from corpus.review.overlay import draw_detection
 
-__all__ = ["flat_measurement", "contour_measurements", "hough_circle_measurements"]
+__all__ = ["MeasurementRow", "flat_measurement", "contour_measurements", "hough_circle_measurements"]
 
 #: A contour may exceed the nominal max-radius disc area by this factor before
 #: being rejected, which keeps slightly irregular particles measurable.
@@ -35,9 +35,24 @@ MAX_AREA_TOLERANCE = 3.0
 MIN_AREA_TOLERANCE = 0.65
 
 
+class MeasurementRow(dict):
+    """A measurement record that also remembers the contour it was measured from.
+
+    The contour is an attribute, not a key, so the record keeps its published JSON
+    form while the mask and annotation exports can draw exactly what was measured.
+    """
+
+    contour = None
+
+
+def _circle_contour(x, y, radius):
+    """The boundary of a filled OpenCV circle, in the form ``findContours`` returns."""
+    return cv2.ellipse2Poly((x, y), (radius, radius), 0, 0, 360, 2).reshape(-1, 1, 2)
+
+
 def flat_measurement(class_name, center_x, center_y, major_px, minor_px, area_px, angle,
                      shape, confidence, nm_per_px, flags=None, separation_method="contour",
-                     backend="classical"):
+                     backend="classical", contour=None):
     """One calibrated particle record.
 
     ``diameter`` is the major axis of the minimum-area rectangle, which is the
@@ -46,7 +61,7 @@ def flat_measurement(class_name, center_x, center_y, major_px, minor_px, area_px
     flags = flags or []
     major_axis = float(major_px * nm_per_px)
     minor_axis = float(minor_px * nm_per_px)
-    return {
+    row = MeasurementRow({
         "class": class_name,
         "diameter": major_axis,
         "major_axis": major_axis,
@@ -63,7 +78,9 @@ def flat_measurement(class_name, center_x, center_y, major_px, minor_px, area_px
         "backend": backend,
         "confidence_hint": round(float(confidence), 4),
         "flags": flags,
-    }
+    })
+    row.contour = contour
+    return row
 
 
 def contour_measurements(contours, class_name, min_radius_px, max_radius_px, nm_per_px, color,
@@ -150,6 +167,7 @@ def contour_measurements(contours, class_name, min_radius_px, max_radius_px, nm_
             flags=flags,
             separation_method=separation_method,
             backend=backend,
+            contour=contour,
         ))
 
     return measurements
@@ -208,6 +226,7 @@ def hough_circle_measurements(gray, class_name, min_radius_px, max_radius_px, nm
             flags=["edge"] if edge else [],
             separation_method="hough",
             backend=backend,
+            contour=_circle_contour(x, y, radius),
         )
         if is_duplicate(measurement, measurements):
             continue
