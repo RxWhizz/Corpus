@@ -109,13 +109,21 @@ def dilate(mask, radius):
     return cv2.dilate(mask.astype(np.uint8), kernel(radius)).astype(bool)
 
 
-def background_level(gray, particles, outer=None):
+def background_level(gray, particles, outer=None, free=None):
     """Median background, taken next to `outer` when there is enough free space around it."""
-    free = ~dilate(particles, 4)
+    if free is None:
+        free = ~dilate(particles, 4)
     if outer is not None:
-        near = free & dilate(outer, 16)
-        if near.sum() > 200:
-            free = near
+        ys, xs = np.nonzero(outer)
+        if ys.size:
+            h, w = gray.shape
+            y0, y1 = max(0, int(ys.min()) - 20), min(h, int(ys.max()) + 21)
+            x0, x1 = max(0, int(xs.min()) - 20), min(w, int(xs.max()) + 21)
+            near = free[y0:y1, x0:x1] & dilate(outer[y0:y1, x0:x1], 16)
+            if near.sum() > 200:
+                outside = gray[y0:y1, x0:x1][near]
+                outside = outside[(outside > 12) & (outside < 252)]
+                return float(np.median(outside)) if outside.size > 200 else None
     outside = gray[free]
     # Letterboxing and label boxes are pure black/white and are not the TEM background.
     outside = outside[(outside > 12) & (outside < 252)]
@@ -235,6 +243,7 @@ def contrast_outers(gray):
     """
     height, width = gray.shape
     kept = []
+    occupied = np.zeros(gray.shape, bool)
     # Compact regions first, so touching spheres are split; then irregular ones left uncovered.
     for min_solidity, level in [(s, v) for s in (0.85, 0.60) for v in range(245, 40, -8)]:
         dark = cv2.morphologyEx((gray < level).astype(np.uint8), cv2.MORPH_OPEN, kernel(2))
@@ -246,16 +255,23 @@ def contrast_outers(gray):
             if x <= 1 or y <= 1 or x + w >= width - 1 or y + h >= height - 1:
                 continue
             region = fill_holes(labels[y : y + h, x : x + w] == index)
+            if (occupied[y : y + h, x : x + w] & region).any():
+                continue
             contour = np.argwhere(region)[:, ::-1].astype(np.int32)
             if region.sum() / max(1.0, cv2.contourArea(cv2.convexHull(contour))) < min_solidity:
                 continue
+            pad = 8
+            y0, y1 = max(0, y - pad), min(height, y + h + pad)
+            x0, x1 = max(0, x - pad), min(width, x + w + pad)
+            local = np.zeros((y1 - y0, x1 - x0), bool)
+            local[y - y0 : y - y0 + h, x - x0 : x - x0 + w] = region
+            ring = dilate(local, 6) & ~dilate(local, 2)
+            gray_crop = gray[y0:y1, x0:x1]
+            if np.median(gray_crop[ring]) - np.median(gray_crop[local]) < 12:
+                continue
             mask = np.zeros(gray.shape, bool)
             mask[y : y + h, x : x + w] = region
-            if any((mask & other).any() for other in kept):
-                continue
-            ring = dilate(mask, 6) & ~dilate(mask, 2)
-            if np.median(gray[ring]) - np.median(gray[mask]) < 12:
-                continue
+            occupied[y : y + h, x : x + w] |= region
             kept.append(mask)
     return kept
 
@@ -294,6 +310,7 @@ def propose(path, row, predictor, cache_path=None):
     if not outers:
         return {**result, "sam_used": False}
     union = np.any([mask for mask, _ in outers], axis=0)
+    free_bg = ~dilate(union, 4)
     encoded = False
     for outer, outer_score in outers:
         if not outer.any():
@@ -307,7 +324,7 @@ def propose(path, row, predictor, cache_path=None):
             if overlap >= 0.7:
                 outer = refined
         box = mask_box(outer)
-        background = background_level(gray, union, outer)
+        background = background_level(gray, union, outer, free=free_bg)
         entry = {"outer": None, "core": None, "score": outer_score}
         polygon = mask_to_polygon(outer)
         if polygon is None:
@@ -315,7 +332,12 @@ def propose(path, row, predictor, cache_path=None):
         entry["outer"] = polygon.tolist()
         clipped = box[0] <= 1 or box[1] <= 1 or box[2] >= width - 2 or box[3] >= height - 2
         if background is not None and not clipped and min(box[2] - box[0], box[3] - box[1]) >= MIN_PAIR_PX:
-            seed, hint = dark_core_seed(gray, outer, background)
+            pad = 24
+            y0, y1 = max(0, int(box[1]) - pad), min(height, int(box[3]) + pad + 1)
+            x0, x1 = max(0, int(box[0]) - pad), min(width, int(box[2]) + pad + 1)
+            gray_crop = gray[y0:y1, x0:x1]
+            outer_crop = outer[y0:y1, x0:x1]
+            seed_crop, hint = dark_core_seed(gray_crop, outer_crop, background)
             if (
                 hint.get("step", 0) >= PREFILTER_STEP
                 and hint.get("shell", 0) >= PREFILTER_SHELL
@@ -324,9 +346,11 @@ def propose(path, row, predictor, cache_path=None):
                 if not encoded:
                     encode(predictor, rgb, cache_path)
                     encoded = True
+                seed = np.zeros(gray.shape, bool)
+                seed[y0:y1, x0:x1] = seed_crop
                 core, score, overlap = best_sam_mask(predictor, mask_box(seed), seed)
                 core &= outer
-                ok, metrics = core_evidence(gray, outer, core, background)
+                ok, metrics = core_evidence(gray_crop, outer_crop, core[y0:y1, x0:x1], background)
                 entry["evidence"] = {k: v if isinstance(v, str) else round(v, 3) for k, v in metrics.items()}
                 entry["evidence"]["seed_iou"] = round(overlap, 3)
                 if ok and overlap >= 0.6:

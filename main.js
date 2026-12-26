@@ -60,7 +60,13 @@ function runPythonRaw(script, args = []) {
 
       const candidate = candidates[index];
       index += 1;
-      const pythonProcess = spawn(candidate.command, [...candidate.args, scriptPath, ...args], { cwd: __dirname });
+      const env = {
+        MKL_CBWR: 'COMPATIBLE',
+        OMP_NUM_THREADS: '4',
+        MKL_NUM_THREADS: '4',
+        ...process.env
+      };
+      const pythonProcess = spawn(candidate.command, [...candidate.args, scriptPath, ...args], { cwd: __dirname, env });
       let stdout = '';
       let stderr = '';
       let failedToStart = false;
@@ -169,13 +175,20 @@ ipcMain.on('process-image', async (event, {
   sio2MaxRadius,
   histogramBinWidth,
   minRadius,
-  maxRadius
+  maxRadius,
+  segmentationBackend,
+  modelPath,
+  aiConfidence,
+  cleanupOpeningFraction,
+  applyMaskCleanup,
+  autoImageSize
 }) => {
   const effectiveMode = mode || 'au';
   const effectiveAuMin = auMinRadius || minRadius || 1;
   const effectiveAuMax = auMaxRadius || maxRadius || 50;
   const effectiveSio2Min = sio2MinRadius || minRadius || 20;
   const effectiveSio2Max = sio2MaxRadius || maxRadius || 500;
+  const effectiveBackend = segmentationBackend || 'classical';
   const args = [
     '--image', image,
     '--mode', effectiveMode,
@@ -198,8 +211,26 @@ ipcMain.on('process-image', async (event, {
     '--au-max-radius', effectiveAuMax,
     '--sio2-min-radius', effectiveSio2Min,
     '--sio2-max-radius', effectiveSio2Max,
-    '--histogram-bin-width', histogramBinWidth || 5
+    '--histogram-bin-width', histogramBinWidth || 5,
+    '--backend', effectiveBackend
   ];
+  if (effectiveBackend === 'ai' || effectiveBackend === 'hybrid') {
+    if (modelPath) {
+      args.push('--model', modelPath);
+    }
+    if (aiConfidence !== undefined && aiConfidence !== null && aiConfidence !== '') {
+      args.push('--ai-confidence', aiConfidence);
+    }
+    if (cleanupOpeningFraction !== undefined && cleanupOpeningFraction !== null && cleanupOpeningFraction !== '') {
+      args.push('--cleanup-opening-fraction', cleanupOpeningFraction);
+    }
+    if (applyMaskCleanup === false) {
+      args.push('--no-mask-cleanup');
+    }
+    if (autoImageSize === false) {
+      args.push('--no-auto-image-size');
+    }
+  }
   if (manualScaleLine) {
     args.push(
       '--manual-scale-line',
@@ -251,4 +282,52 @@ ipcMain.handle('show-save-dialog', async (_event, options) => {
   }
   const result = await dialog.showSaveDialog(options || {});
   return result.canceled ? null : result.filePath;
+});
+
+function discoverModelFiles(roots, maxDepth = 4) {
+  const found = [];
+  function walk(dir, depth) {
+    if (depth > maxDepth || !fs.existsSync(dir)) return;
+    let entries = [];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch (_) {
+      return;
+    }
+    for (const entry of entries) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(fullPath, depth + 1);
+      } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.pt')) {
+        found.push({
+          label: path.relative(__dirname, fullPath).replace(/\\/g, '/'),
+          path: fullPath
+        });
+      }
+    }
+  }
+  for (const root of roots) {
+    walk(root, 0);
+  }
+  return found.sort((a, b) => {
+    const aBest = a.label.includes('best.pt') ? 0 : 1;
+    const bBest = b.label.includes('best.pt') ? 0 : 1;
+    return aBest - bBest || a.label.localeCompare(b.label);
+  });
+}
+
+ipcMain.handle('list-ai-models', async () => {
+  return discoverModelFiles([
+    path.join(__dirname, 'data', 'models'),
+    path.join(__dirname, 'runs')
+  ]);
+});
+
+ipcMain.handle('show-open-model-dialog', async () => {
+  const result = await dialog.showOpenDialog({
+    title: 'Seleccionar pesos YOLO-seg (.pt)',
+    properties: ['openFile'],
+    filters: [{ name: 'PyTorch / YOLO weights', extensions: ['pt'] }]
+  });
+  return result.canceled || !result.filePaths.length ? null : result.filePaths[0];
 });

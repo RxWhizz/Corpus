@@ -65,6 +65,15 @@ const sio2MaxRadiusInput = document.getElementById('sio2MaxRadius');
 const manualScalePx = document.getElementById('manualScalePx');
 const excludeEdges = document.getElementById('excludeEdges');
 const watershed = document.getElementById('watershed');
+const segmentationBackend = document.getElementById('segmentationBackend');
+const aiModelControls = document.getElementById('aiModelControls');
+const aiModelSelect = document.getElementById('aiModelSelect');
+const aiModelPath = document.getElementById('aiModelPath');
+const browseAiModelButton = document.getElementById('browseAiModelButton');
+const aiConfidenceInput = document.getElementById('aiConfidence');
+const applyMaskCleanup = document.getElementById('applyMaskCleanup');
+const autoImageSize = document.getElementById('autoImageSize');
+const cleanupOpeningFractionInput = document.getElementById('cleanupOpeningFraction');
 const processButton = document.getElementById('processButton');
 const recommendedSettingsButton = document.getElementById('recommendedSettingsButton');
 const measurementHint = document.getElementById('measurementHint');
@@ -743,7 +752,18 @@ function summarizeMeasurements(payload) {
         </div>
     `).join('');
 
+    const backendBadgeHtml = payload.review_required || (payload.segmentation_backend && payload.segmentation_backend !== 'classical')
+        ? `
+        <div class="metric" style="border-color:#d97706; background:#fffbeb;">
+            <strong>${escapeHtml(payload.segmentation_backend || 'ai')}</strong>
+            Propuesta IA · revisión requerida<br>
+            ${escapeHtml(payload.model_version || 'modelo local')}
+        </div>
+        `
+        : '';
+
     measurementSummary.innerHTML = `
+        ${backendBadgeHtml}
         <div class="metric">
             <strong>${objectSummary.paired || 0}/${objectSummary.objects || 0}</strong>
             objetos emparejados
@@ -1440,6 +1460,12 @@ processButton.addEventListener('click', () => {
             throw new Error('SiO2 min radius must be smaller than SiO2 max radius.');
         }
 
+        const selectedBackend = segmentationBackend ? segmentationBackend.value : 'classical';
+        const chosenModelPath = aiModelPath ? aiModelPath.value.trim() : '';
+        if ((selectedBackend === 'ai' || selectedBackend === 'hybrid') && !chosenModelPath) {
+            throw new Error('Selecciona un archivo de pesos (.pt) para ejecutar el backend de IA/Híbrido.');
+        }
+
         setProcessing(true);
         measurementSummary.innerHTML = '<div class="metric"><strong>...</strong>Procesando imagen…</div>';
         measurementDetails.innerHTML = '';
@@ -1466,7 +1492,13 @@ processButton.addEventListener('click', () => {
             auMaxRadius,
             sio2MinRadius,
             sio2MaxRadius,
-            histogramBinWidth
+            histogramBinWidth,
+            segmentationBackend: selectedBackend,
+            modelPath: chosenModelPath,
+            aiConfidence: aiConfidenceInput ? parseNumberWithDefault(aiConfidenceInput, 0.25) : 0.25,
+            cleanupOpeningFraction: cleanupOpeningFractionInput ? parseNumberWithDefault(cleanupOpeningFractionInput, 0.2) : 0.2,
+            applyMaskCleanup: applyMaskCleanup ? applyMaskCleanup.checked : true,
+            autoImageSize: autoImageSize ? autoImageSize.checked : true
         });
     } catch (error) {
         alert(error.message);
@@ -1983,3 +2015,57 @@ ipcRenderer.on('corpus-result', (event, result) => {
         sendCorpusCommand('status');
     }
 });
+
+function updateAiBackendControls() {
+    if (!segmentationBackend || !aiModelControls) return;
+    const usesAi = segmentationBackend.value === 'ai' || segmentationBackend.value === 'hybrid';
+    aiModelControls.style.display = usesAi ? 'grid' : 'none';
+}
+
+async function refreshAiModelList() {
+    if (!aiModelSelect) return;
+    try {
+        const models = await ipcRenderer.invoke('list-ai-models');
+        aiModelSelect.innerHTML = '<option value="">(Seleccionar o buscar archivo .pt)</option>';
+        for (const item of models || []) {
+            const opt = document.createElement('option');
+            opt.value = item.path;
+            opt.textContent = item.label;
+            aiModelSelect.appendChild(opt);
+        }
+        if (models && models.length && aiModelPath && !aiModelPath.value.trim()) {
+            aiModelSelect.value = models[0].path;
+            aiModelPath.value = models[0].path;
+        }
+    } catch (_) {}
+}
+
+if (segmentationBackend) {
+    segmentationBackend.addEventListener('change', () => {
+        updateAiBackendControls();
+        if (segmentationBackend.value !== 'classical') {
+            refreshAiModelList();
+        }
+    });
+    updateAiBackendControls();
+}
+
+if (aiModelSelect && aiModelPath) {
+    aiModelSelect.addEventListener('change', () => {
+        if (aiModelSelect.value) {
+            aiModelPath.value = aiModelSelect.value;
+        }
+    });
+}
+
+if (browseAiModelButton && aiModelPath) {
+    browseAiModelButton.addEventListener('click', async () => {
+        const chosen = await ipcRenderer.invoke('show-open-model-dialog');
+        if (chosen) {
+            aiModelPath.value = chosen;
+            if (aiModelSelect) aiModelSelect.value = '';
+        }
+    });
+}
+
+refreshAiModelList();

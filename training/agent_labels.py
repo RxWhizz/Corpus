@@ -12,6 +12,7 @@ import argparse
 import json
 import random
 import shutil
+import sys
 from pathlib import Path
 
 import cv2
@@ -19,6 +20,7 @@ import numpy as np
 from propose_masks_sam import (
     DEFAULT_OUT,
     DEFAULT_WEIGHTS,
+    LABEL_CONFIG,
     best_sam_mask,
     encode,
     load_sam,
@@ -27,6 +29,11 @@ from propose_masks_sam import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from corpus.segmentation import DEFAULT_OPENING_FRACTION, clean_instance_mask  # noqa: E402
+
 DEFAULT_QC = ROOT / "data" / "annotations" / "label_studio_core_shell_v3_qc"
 EMBEDDINGS = ROOT / "data" / "interim" / "sam_embeddings"
 CHOICES = {"core_shell_candidate", "not_core_shell", "decorated_or_other", "needs_review"}
@@ -47,6 +54,59 @@ def write_json(path, payload):
 
 def pairs_of(proposal):
     return [item for item in proposal["particles"] if item["core"]]
+
+
+def proposal_from_task(package, task):
+    """Load cached SAM proposal JSON or synthesize paired particles from task predictions (YOLO/SAM)."""
+    image_id = task["data"]["image_id"]
+    cached = Path(package) / "proposals" / f"{image_id}.json"
+    if cached.exists():
+        return read_json(cached)
+
+    image = cv2.imread(str(Path(package) / "images" / f"{image_id}.png"))
+    height, width = (image.shape[:2] if image is not None else (0, 0))
+    preds = task.get("predictions") or []
+    results = preds[0].get("result", []) if preds else []
+    cores, outers = [], []
+    for item in results:
+        if item.get("type") != "polygonlabels":
+            continue
+        lbls = (item.get("value") or {}).get("polygonlabels") or []
+        if not lbls:
+            continue
+        w = int(item.get("original_width") or width or 1)
+        h = int(item.get("original_height") or height or 1)
+        width, height = width or w, height or h
+        pts = [[float(x) * w / 100.0, float(y) * h / 100.0] for x, y in (item.get("value") or {}).get("points") or []]
+        if len(pts) < 3:
+            continue
+        arr = np.asarray(pts, dtype=float)
+        entry = {"points": pts, "cx": float(arr[:, 0].mean()), "cy": float(arr[:, 1].mean()), "score": float(item.get("score") or 0.8)}
+        if lbls[0] == "Au_core":
+            cores.append(entry)
+        elif lbls[0] == "SiO2_outer":
+            outers.append(entry)
+
+    used_cores = set()
+    particles = []
+    for outer in outers:
+        arr = np.asarray(outer["points"], dtype=float)
+        span = max(float(arr[:, 0].max() - arr[:, 0].min()), float(arr[:, 1].max() - arr[:, 1].min()), 10.0)
+        best_idx, best_dist = None, None
+        for idx, core in enumerate(cores):
+            if idx in used_cores:
+                continue
+            dist = float(np.hypot(core["cx"] - outer["cx"], core["cy"] - outer["cy"]))
+            if dist <= span * 0.55 and (best_dist is None or dist < best_dist):
+                best_dist, best_idx = dist, idx
+        core_pts = None
+        score = outer["score"]
+        if best_idx is not None:
+            used_cores.add(best_idx)
+            core_pts = cores[best_idx]["points"]
+            score = min(score, cores[best_idx]["score"])
+        particles.append({"outer": outer["points"], "core": core_pts, "score": round(score, 3)})
+    return {"width": width, "height": height, "particles": particles}
 
 
 def draw_pairs(image, pairs, scale):
@@ -94,7 +154,7 @@ def make_sheets(package, out):
     for task in read_json(package / "tasks.json"):
         image_id = task["data"]["image_id"]
         image = cv2.imread(str(package / "images" / f"{image_id}.png"))
-        pairs = pairs_of(read_json(package / "proposals" / f"{image_id}.json"))
+        pairs = pairs_of(proposal_from_task(package, task))
         if pairs:
             scale = 760 / max(image.shape[:2])
             clean = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
@@ -161,7 +221,7 @@ def masks_from_boxes(predictor, shape, item):
         mask, score, overlap = best_sam_mask(predictor, box, box_ellipse(box, shape))
         if overlap < 0.6 or score < 0.7:
             return None
-        masks[key] = mask
+        masks[key] = clean_instance_mask(mask, opening_fraction=DEFAULT_OPENING_FRACTION)
     masks["core"] &= masks["outer"]
     polygons = {key: mask_to_polygon(mask) for key, mask in masks.items()}
     if polygons["core"] is None or polygons["outer"] is None:
@@ -194,7 +254,7 @@ def apply_decisions(args):
     if (qc / "result.json").exists() and not args.force:
         raise SystemExit(f"{qc / 'result.json'} holds human reviews; use --force to discard them.")
     tasks = {task["data"]["image_id"]: task for task in read_json(package / "tasks.json")}
-    proposals = {image_id: read_json(package / "proposals" / f"{image_id}.json") for image_id in tasks}
+    proposals = {image_id: proposal_from_task(package, task) for image_id, task in tasks.items()}
     decisions = {}
     for path in sorted(Path(args.decisions).glob("*.json")):
         for decision in read_json(path):
@@ -229,6 +289,7 @@ def apply_decisions(args):
             "reviewed_by": "agent",
             "agent_note": decision.get("note", ""),
             "material": decision.get("material", "unknown"),
+            **({"scale_hint_nm": decision["scale_hint_nm"]} if decision.get("scale_hint_nm") else {}),
         }
         reviewed[image_id] = (task, labels(pairs, choice, proposal["width"], proposal["height"]))
 
@@ -248,6 +309,29 @@ def apply_decisions(args):
         {**task, "annotations": [{"result": results}]} for key, (task, results) in reviewed.items() if key not in sample
     ]
     write_json(package / "result_agent.json", automatic)
+    review_out = getattr(args, "review_out", "")
+    if review_out:
+        review_dir = Path(review_out)
+        if (review_dir / "result.json").exists() and not args.force:
+            raise SystemExit(f"{review_dir / 'result.json'} holds human reviews; use --force to replace it.")
+        (review_dir / "images").mkdir(parents=True, exist_ok=True)
+        order = {"core_shell_candidate": 0, "needs_review": 1, "decorated_or_other": 2, "not_core_shell": 3}
+        ordered_ids = sorted(
+            reviewed,
+            key=lambda iid: (
+                order.get(decisions[iid]["final_choice"], 9),
+                -decisions[iid]["final_pairs"],
+                iid,
+            ),
+        )
+        review_tasks = []
+        for image_id in ordered_ids:
+            task, results = reviewed[image_id]
+            shutil.copy2(package / "images" / f"{image_id}.png", review_dir / "images" / f"{image_id}.png")
+            meta = {**task["meta"], "agent_prelabeled": True}
+            review_tasks.append({**task, "meta": meta, "predictions": [{"model_version": "orchestrator_v1", "result": results}]})
+        write_json(review_dir / "tasks.json", review_tasks)
+        (review_dir / "label_config.xml").write_text(LABEL_CONFIG, encoding="utf-8")
     counts = {choice: sum(1 for item in final.values() if item["choice"] == choice) for choice in sorted(CHOICES)}
     summary = {
         **counts,
@@ -329,6 +413,7 @@ def main():
     parser.add_argument("--threads", type=int, default=3)
     parser.add_argument("--accepted", type=int, default=12, help="Core-shell images held out for a person.")
     parser.add_argument("--rejected", type=int, default=8, help="Rejected images held out for a person.")
+    parser.add_argument("--review-out", default="", help="Optional review_proposals.py package with agent-curated predictions.")
     parser.add_argument("--seed", type=int, default=20261224)
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args()

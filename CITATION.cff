@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+message: If you use Corpus, please cite it and state the version and settings.
+type: software
+title: "Corpus: TEM nanoparticle metrology and dataset curation"
+version: 1.1.0
+license: MIT
+repository-code: https://github.com/RxWhizz/Corpus
+authors:
+  - family-names: Ochoa Balderrama
+    given-names: Luis Gerardo
+    affiliation: Universidad de Sonora
+    orcid: https://orcid.org/0009-0001-0485-1895
+abstract: >-
+  Desktop application to measure nanoparticles in TEM images and to curate those
+  images into annotated datasets.
+keywords: [TEM, nanoparticles, core-shell, metrology, image segmentation]
+references:
+  - type: software
+    title: Particle-Size-Distribution-Counter
+    authors:
+      - family-names: Shen
+        given-names: Haotian
+        alias: Tesla-SHT
+    year: 2023
+    license: ISC
+    repository-code: https://github.com/Tesla-SHT/Particle-Size-Distribution-Counter
+    notes: Original program from which Corpus was developed.

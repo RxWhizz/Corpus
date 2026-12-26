@@ -16,3 +16,7 @@ epochs: 75
 imgsz: 1024
 batch: 4
 patience: 20
+seed: 0
+flipud: 0.0
+degrees: 0.0
+save_period: 10

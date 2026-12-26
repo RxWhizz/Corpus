@@ -249,18 +249,29 @@ def annotation_review_status(annotation):
     return "ready"
 
 
-def resolve_image_path(file_name, coco_path=None):
-    raw = Path(str(file_name))
+def resolve_image_path(file_name, coco_path=None, image_root=None):
+    raw = portable_path(file_name)
     candidates = []
     if raw.is_absolute():
         candidates.append(raw)
+    if image_root:
+        root_dir = Path(image_root)
+        candidates.append(root_dir / raw)
+        candidates.append(root_dir / raw.name)
     if coco_path:
-        candidates.append(Path(coco_path).resolve().parent / raw)
+        coco_dir = Path(coco_path).resolve().parent
+        candidates.append(coco_dir / raw)
+        candidates.append(coco_dir.parent / raw)
+        candidates.append(coco_dir / "images" / raw.name)
     candidates.append(ROOT / raw)
     candidates.append(DATA_DIR / raw)
     for candidate in candidates:
         if candidate.exists():
             return candidate.resolve()
+    if raw.name and ANNOTATIONS_DIR.exists():
+        for local_match in sorted(ANNOTATIONS_DIR.glob(f"*/images/{raw.name}")):
+            if local_match.is_file():
+                return local_match.resolve()
     return None
 
 

@@ -97,3 +97,42 @@ def test_sample_is_reproducible_and_sheets_cover_every_image(package, tmp_path):
     index = json.loads((tmp_path / "sheets" / "index.json").read_text())
     covered = [d["image_id"] for d in index["detailed"]] + [i for g in index["grids"] for i in g["image_ids"]]
     assert len(covered) == len(set(covered)) == 8
+
+
+def test_agent_labels_supports_yolo_predictions_without_proposals_dir_and_exports_review_pkg(tmp_path):
+    pkg = tmp_path / "yolo_pkg"
+    (pkg / "images").mkdir(parents=True)
+    (pkg / "agent_decisions").mkdir()
+    cv2.imwrite(str(pkg / "images" / "img_y1.png"), np.full((100, 100, 3), 200, np.uint8))
+    tasks = [
+        {
+            "data": {"image": "/data/local-files/?d=img_y1.png", "image_id": "img_y1"},
+            "meta": {"image_id": "img_y1"},
+            "predictions": [
+                {
+                    "result": [
+                        {"type": "choices", "value": {"choices": ["core_shell_candidate"]}},
+                        {"type": "polygonlabels", "original_width": 100, "original_height": 100, "score": 0.9, "value": {"points": OUTER, "polygonlabels": ["SiO2_outer"]}},
+                        {"type": "polygonlabels", "original_width": 100, "original_height": 100, "score": 0.9, "value": {"points": INNER, "polygonlabels": ["Au_core"]}},
+                    ]
+                }
+            ],
+        }
+    ]
+    (pkg / "tasks.json").write_text(json.dumps(tasks))
+    (pkg / "agent_decisions" / "d.json").write_text(
+        json.dumps([{"image_id": "img_y1", "choice": "core_shell_candidate", "material": "au_sio2", "keep": [0], "scale_hint_nm": "50 nm"}])
+    )
+    sheet_summary = make_sheets(pkg, tmp_path / "sheets_yolo")
+    assert sheet_summary["detailed"] == 1
+
+    review_out = tmp_path / "review_ready"
+    args = options(pkg)
+    args.accepted = 0
+    args.rejected = 0
+    args.review_out = str(review_out)
+    apply_decisions(args)
+    store = ReviewStore(review_out)
+    items = store.listing()
+    assert len(items) == 1
+    assert len(items[0]["polygons"]) == 2

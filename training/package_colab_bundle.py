@@ -88,7 +88,16 @@ def prepare_source_dataset(args, work_dir):
 
     if args.coco:
         yolo_dir = work_dir / "yolo_from_coco"
-        prepare_yolo(args.coco, yolo_dir)
+        prepare_yolo(
+            args.coco,
+            yolo_dir,
+            by_layer=getattr(args, "split_by_layer", False),
+            train_only_layers=tuple(filter(None, getattr(args, "train_only_layers", "").split(","))),
+            balance_by_instances=getattr(args, "balance_by_instances", False),
+            folds=getattr(args, "folds", 0),
+            fold=getattr(args, "fold", 0),
+            fixed_splits=getattr(args, "fixed_splits", ""),
+        )
         return yolo_dir
 
     if args.yolo_dir:
@@ -153,6 +162,9 @@ def package_bundle(args):
     copy_if_exists(ROOT / "training" / "audit_split_leakage.py", stage_dir / "training" / "audit_split_leakage.py")
     copy_tree_if_exists(ROOT / "training" / "datasets", stage_dir / "training" / "datasets")
     copy_tree_if_exists(ROOT / "configs" / "training", stage_dir / "configs" / "training")
+    copy_tree_if_exists(ROOT / "corpus" / "segmentation", stage_dir / "corpus" / "segmentation")
+    copy_if_exists(ROOT / "corpus" / "__init__.py", stage_dir / "corpus" / "__init__.py")
+    copy_if_exists(ROOT / "corpus" / "errors.py", stage_dir / "corpus" / "errors.py")
     copy_if_exists(ROOT / "training" / "colab_train_yolo_seg.ipynb", stage_dir / "training" / "colab_train_yolo_seg.ipynb")
 
     zip_path = out_dir / args.zip_name
@@ -185,6 +197,12 @@ def main():
     parser.add_argument("--min-au-core", type=int, default=1)
     parser.add_argument("--min-sio2-outer", type=int, default=1)
     parser.add_argument("--require-test", action="store_true")
+    parser.add_argument("--split-by-layer", action="store_true")
+    parser.add_argument("--train-only-layers", default="")
+    parser.add_argument("--balance-by-instances", action="store_true")
+    parser.add_argument("--folds", type=int, default=0)
+    parser.add_argument("--fold", type=int, default=0)
+    parser.add_argument("--fixed-splits", default="")
     args = parser.parse_args()
     print(package_bundle(args))
 

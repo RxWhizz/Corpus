@@ -131,7 +131,7 @@ Start Label Studio with local-file access pointing at the package images folder:
 
 ```powershell
 $env:LABEL_STUDIO_LOCAL_FILES_SERVING_ENABLED="true"
-$env:LABEL_STUDIO_LOCAL_FILES_DOCUMENT_ROOT="C:\Users\LUIS\Documents\GitHub\Corpus\data\annotations\label_studio_core_shell_v0\images"
+$env:LABEL_STUDIO_LOCAL_FILES_DOCUMENT_ROOT="C:\path\to\Corpus\data\annotations\label_studio_core_shell_v0\images"
 label-studio start
 ```
 
@@ -551,11 +551,52 @@ python training/agent_labels.py report   # agreement between the person and the 
 The random sample is kept out of `result_agent.json` until a person reviews it, and every
 image records `reviewed_by` (`agent` or `human`) and `material` (`au_sio2` or `unknown`).
 
-### Splitting by material
+### Splitting by material, instance balancing, and K-fold CV
 
 ```bash
-python training/prepare_yolo_seg.py --coco COCO.json --split-by-layer --train-only-layers real_near,real_near_emps
+# Balanced whole-article splits by Au_core instance count
+python training/prepare_yolo_seg.py --coco COCO.json \
+  --split-by-layer --balance-by-instances \
+  --train-only-layers real_near,real_near_emps,real_near_stars
+
+# Article-level 5-fold cross-validation (fold 0..4)
+python training/prepare_yolo_seg.py --coco COCO.json \
+  --split-by-layer --balance-by-instances --folds 5 --fold 0 \
+  --train-only-layers real_near,real_near_emps,real_near_stars
 ```
 
 Whole articles are split inside each `dataset_layer`, so Au@SiO2 is always validated and
 tested. Layers listed as train-only never reach val or test.
+
+### YOLO-assisted proposals, live review tools, and blind manual test mode
+
+```bash
+# Batch pre-labeling of new Au@SiO2 packages with trained YOLO-seg + clean_instance_mask
+python training/propose_masks_yolo.py \
+  --package data/annotations/label_studio_new_batch \
+  --out data/annotations/label_studio_new_batch_yolo \
+  --model data/models/best.pt
+
+# Live assisted review web app (zoom/pan, vertex edit, scale bar calibration 'C', clean 'K', YOLO 'Y', SAM 'M')
+python training/review_proposals.py \
+  --package data/annotations/label_studio_new_batch_yolo \
+  --yolo-weights data/models/best.pt \
+  --sam-weights data/models/sam_vit_b_01ec64.pth
+
+# Pure manual mode (hides proposals and tags annotations as manual_from_scratch for unbiased external test)
+python training/review_proposals.py --package data/annotations/external_test_pkg --blind
+```
+
+### AI / Hybrid backends in Corpus CLI & calibrated nm validation
+
+```bash
+# Run Corpus CLI with YOLO-seg + clean_instance_mask (always flags review_required=true)
+python measurement_modes.py --image sample.png --scale 50 --shape-preset spheres --mode both \
+  --backend ai --model data/models/best.pt
+
+# Run calibrated nm-scale validation (D_core, D_total, t_shell, Bland-Altman, per-image bias)
+python training/evaluate_metrology_validation.py \
+  --reference-coco data/annotations/external_test_coco.json \
+  --backend ai --model data/models/best.pt \
+  --out reports/validation_au_sio2_ai
+```

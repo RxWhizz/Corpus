@@ -1,4 +1,5 @@
 import argparse
+import csv
 import json
 import urllib.parse
 from pathlib import Path
@@ -108,10 +109,36 @@ def iter_annotation_results(task):
             yield annotation, result
 
 
-def import_label_studio(export_path, output_path, image_root=None, reject_brush=True):
+def load_scales_csv(path):
+    """Read optional ``scales.csv`` produced by ``review_proposals.py`` or calibration."""
+    if not path or not Path(path).exists():
+        return {}
+    scales = {}
+    with Path(path).open(newline="", encoding="utf-8-sig") as handle:
+        for row in csv.DictReader(handle):
+            image_id = str(row.get("image_id") or "").strip()
+            if not image_id:
+                continue
+            try:
+                nm_per_px = float(row.get("nm_per_px") or 0)
+            except ValueError:
+                continue
+            if nm_per_px > 0:
+                scales[image_id] = {
+                    "nm_per_px": nm_per_px,
+                    "scale_nm": float(row.get("scale_nm") or 0),
+                    "scale_px": float(row.get("scale_px") or 0),
+                }
+    return scales
+
+
+def import_label_studio(export_path, output_path, image_root=None, reject_brush=True, scales_csv=None):
     tasks = load_json(export_path)
     if not isinstance(tasks, list):
         raise SystemExit("Label Studio export must be a JSON list of tasks.")
+
+    auto_scales = Path(export_path).with_name("scales.csv")
+    scales_map = load_scales_csv(scales_csv or (auto_scales if auto_scales.exists() else None))
 
     images = []
     annotations = []
@@ -125,22 +152,32 @@ def import_label_studio(export_path, output_path, image_root=None, reject_brush=
         task_data = dict(task.get("data") or {})
         image_id = meta.get("image_id") or task_data.get("image_id") or task.get("id") or image_index
         review = review_choice(task)
-        images.append(
-            {
-                "id": image_index,
-                "file_name": file_name,
-                "width": width,
-                "height": height,
-                # A curated article id beats the file it came from: one bundle can hold many articles.
-                "source_id": meta.get("source_id") or meta.get("source_pdf") or task_data.get("source_pdf", ""),
-                "metadata": {
-                    **meta,
-                    "label_studio_task_id": task.get("id", ""),
-                    "review_label": review,
-                    "image_id": image_id,
-                },
-            }
-        )
+        scale_info = scales_map.get(str(image_id)) or {}
+        nm_per_px = float(meta.get("nm_per_px") or scale_info.get("nm_per_px") or 0)
+        image_meta = {
+            **meta,
+            "label_studio_task_id": task.get("id", ""),
+            "review_label": review,
+            "image_id": image_id,
+        }
+        if nm_per_px > 0:
+            image_meta["nm_per_px"] = nm_per_px
+            if scale_info.get("scale_nm") or meta.get("scale_nm"):
+                image_meta["scale_nm"] = float(meta.get("scale_nm") or scale_info.get("scale_nm") or 0)
+            if scale_info.get("scale_px") or meta.get("scale_px"):
+                image_meta["scale_px"] = float(meta.get("scale_px") or scale_info.get("scale_px") or 0)
+        image_record = {
+            "id": image_index,
+            "file_name": file_name,
+            "width": width,
+            "height": height,
+            # A curated article id beats the file it came from: one bundle can hold many articles.
+            "source_id": meta.get("source_id") or meta.get("source_pdf") or task_data.get("source_pdf", ""),
+            "metadata": image_meta,
+        }
+        if nm_per_px > 0:
+            image_record["nm_per_px"] = nm_per_px
+        images.append(image_record)
         if review == "not_core_shell":
             continue
         for _, result in iter_annotation_results(task):
@@ -206,6 +243,7 @@ def main():
     parser.add_argument("--export", default=str(DEFAULT_EXPORT), help="Label Studio JSON export.")
     parser.add_argument("--out", default=str(DEFAULT_OUT))
     parser.add_argument("--image-root", default="", help="Optional Label Studio local-files document root.")
+    parser.add_argument("--scales-csv", default="", help="Optional scales.csv mapping image_id -> nm_per_px.")
     parser.add_argument("--allow-brush-skip", action="store_true", help="Skip brush labels instead of failing.")
     args = parser.parse_args()
     payload = import_label_studio(
@@ -213,6 +251,7 @@ def main():
         args.out,
         image_root=args.image_root or None,
         reject_brush=not args.allow_brush_skip,
+        scales_csv=args.scales_csv or None,
     )
     class_counts = dict.fromkeys(CLASS_NAMES, 0)
     for annotation in payload["annotations"]:

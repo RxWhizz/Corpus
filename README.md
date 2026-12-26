@@ -54,8 +54,8 @@ result reproducible.
 - COCO as the master annotation format; YOLO-seg exports derived from it.
 - Deterministic, leakage-checked train/val/test splits.
 
-**No AI model is required, bundled, or run.** See
-[Hybrid AI readiness](#hybrid-ai-readiness).
+**AI segmentation is optional and no model is bundled.** The classical path never
+loads one. See [AI segmentation](#ai-segmentation-optional).
 
 ---
 
@@ -194,7 +194,7 @@ settings, and the Corpus version:
 
 ```json
 "run_fingerprint": {
-  "corpus_version": "1.0.0",
+  "corpus_version": "1.1.0",
   "image_sha256": "…",
   "settings_sha256": "…"
 }
@@ -363,11 +363,26 @@ See [`training/README.md`](training/README.md) and
 
 ---
 
-## Hybrid AI readiness
+## AI segmentation (optional)
 
-Corpus v1.0 ships the *interface* for AI segmentation, not a model. Everything
-downstream consumes a `SegmentationResult`, so a future backend can be added
-without touching the measurement contract:
+Corpus can use a trained YOLO-seg model to propose cores and outer contours. The
+model is published separately, under AGPL-3.0; Corpus itself is MIT.
+
+```bash
+python -m pip install ultralytics
+python measurement_modes.py --image image.png --scale 50 --manual-scale-px 100 \
+  --backend ai --model corpus_v10_best.pt
+```
+
+`--backend hybrid` falls back to the classical method when the model finds
+nothing. On 27 test images from 9 articles not used in training, F1 was 94.0
+and the mean diameter error 4.5 %. Shell thickness is less reliable (mean error
+11.7 %). References were model-assisted labels in pixels, not blind manual
+measurements in nanometres. Details, in Spanish:
+[`docs/entrenamiento-v10.md`](docs/entrenamiento-v10.md) and
+[`docs/conjunto-v11.md`](docs/conjunto-v11.md).
+
+Every backend returns the same `SegmentationResult`:
 
 ```python
 from corpus.segmentation import get_backend
@@ -436,7 +451,7 @@ It is not a fork or port of any of the following, and redistributes none of them
 ```bash
 python -m pip install -r requirements-dev.txt
 
-pytest tests -q                     # 364 tests
+pytest tests -q                     # 454 tests
 ruff check .                        # lint
 python -m corpus.dev.smoke          # end-to-end smoke: measurement, demo,
                                     # dataset pipeline, validation, backends
@@ -486,10 +501,10 @@ including the run fingerprint.
 ```bibtex
 @software{corpus,
   title  = {Corpus: TEM nanoparticle metrology and dataset curation},
-  author = {{Corpus contributors}},
+  author = {{Ochoa Balderrama}, Luis Gerardo},
   year   = {2026},
   url    = {https://github.com/RxWhizz/Corpus},
-  note   = {Version 1.0.0}
+  note   = {Version 1.1.0}
 }
 ```
 
@@ -502,6 +517,10 @@ numbers remain your responsibility.
 ## License and attribution
 
 MIT — see [`LICENSE`](LICENSE).
+
+Corpus grew out of [Particle-Size-Distribution-Counter](https://github.com/Tesla-SHT/Particle-Size-Distribution-Counter)
+by Tesla-SHT (2023, ISC licence). See
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 Authorship, maintainership, third-party components and data provenance are set
 out in [`AUTHORS.md`](AUTHORS.md).

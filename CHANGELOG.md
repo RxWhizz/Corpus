@@ -16,6 +16,24 @@ All notable changes to Corpus are documented here. The format follows
 - Replace the placeholder maintainer email in `package.json` before publishing
   `.deb`/`.rpm` packages (see `AUTHORS.md`).
 
+## [1.1.0] - unreleased
+
+### Added
+
+- **Optional AI segmentation** — `ai` and `hybrid` backends for YOLO-seg models,
+  with mask clean-up, automatic image size and a validated overlap limit (0.65).
+  The model is distributed separately under AGPL-3.0.
+- **Review page** — local page to correct cores and outer contours, with optional
+  YOLO and SAM proposals and a blind mode.
+- **Training and evaluation tools** — fixed splits by article, Colab runner,
+  Mask R-CNN baseline and a benchmark that reports diameter and shell errors.
+- `CITATION.cff` and `.zenodo.json`.
+
+### Changed
+
+- Training no longer rotates or flips images vertically by default; 5-fold
+  cross-validation showed no benefit.
+
 ## [1.0.0] - unreleased
 
 First release aimed at reproducibility and reviewability rather than new
@@ -94,5 +112,6 @@ measurement features.
   `low >= high` from the placement draw. Particle size is now clamped to the
   frame, and a genuinely unusable canvas raises a clear message.
 
-[Unreleased]: https://github.com/RxWhizz/Corpus/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/RxWhizz/Corpus/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/RxWhizz/Corpus/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/RxWhizz/Corpus/releases/tag/v1.0.0

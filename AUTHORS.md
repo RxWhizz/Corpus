@@ -6,9 +6,13 @@ Corpus is MIT-licensed. See [`LICENSE`](LICENSE).
 
 | Role | Who | Where it is recorded |
 |---|---|---|
-| Original author of this codebase | `Tesla_SHT` | `author` field in `package.json` |
+| Author | Luis Gerardo Ochoa Balderrama, Universidad de Sonora ([ORCID](https://orcid.org/0009-0001-0485-1895)) | `CITATION.cff` |
+| Original program Corpus grew from, with deterministic segmentation | [Tesla-SHT](https://github.com/Tesla-SHT) (Haotian Shen) | [Particle-Size-Distribution-Counter](https://github.com/Tesla-SHT/Particle-Size-Distribution-Counter), [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) |
 | Current maintainer | [RxWhizz](https://github.com/RxWhizz) | `maintainers` field in `package.json` |
 | Copyright holder | Corpus contributors | `LICENSE` |
+
+Tesla-SHT did not take part in Corpus itself or in its AI work: the trained model,
+its dataset, and the training and evaluation tools.
 
 The `author` field is preserved as originally recorded and is not reassigned
 when maintainership changes. New work is attributed through commit history and
@@ -32,6 +36,7 @@ licence; consult the respective project for terms.
 | [Pillow](https://python-pillow.org/) | image decoding fallback | MIT-CMU |
 | [Chart.js](https://www.chartjs.org/), [ECharts](https://echarts.apache.org/) | histograms and plots | MIT / Apache-2.0 |
 | [Matplotlib](https://matplotlib.org/) | validation figures | PSF-based |
+| [Ultralytics](https://github.com/ultralytics/ultralytics) | optional AI segmentation and training; not installed by default | AGPL-3.0 |
 
 ## Derivative-work statement
 

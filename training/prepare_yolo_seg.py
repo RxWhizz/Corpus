@@ -38,15 +38,67 @@ def split_for_group(group, ranked_groups):
     return "test"
 
 
-def split_by_layer(group_layers, train_only=(), held_out=0.2):
+def _balanced_fold_bins(groups, n_bins, group_weights):
+    """Assign whole sources to ``n_bins`` buckets with balanced instance weight.
+
+    Deterministic: ties break by ``stable_hash(group)``.
+    """
+    bins = [[] for _ in range(n_bins)]
+    totals = [0 for _ in range(n_bins)]
+    ordered = sorted(groups, key=lambda g: (-int(group_weights.get(g, 0)), stable_hash(g)))
+    for group in ordered:
+        target = min(range(n_bins), key=lambda idx: (totals[idx], len(bins[idx]), idx))
+        bins[target].append(group)
+        totals[target] += max(1, int(group_weights.get(group, 0)))
+    return bins
+
+
+def split_by_layer(group_layers, train_only=(), held_out=0.2, group_weights=None, folds=0, fold=0):
     """Split whole sources inside each dataset layer, so every layer is also validated and tested.
 
-    `train_only` layers are related material: useful to learn from, misleading to be scored on.
+    ``train_only`` layers are related material: useful to learn from, misleading to be scored on.
+    When ``folds >= 3``, performs deterministic article-level K-fold rotation (``fold`` is test,
+    ``(fold + 1) % folds`` is val, the rest is train). When ``group_weights`` is provided,
+    buckets are greedily balanced by particle count so ``val`` and ``test`` are representative.
     """
+    if folds and (folds < 3 or not (0 <= fold < folds)):
+        raise ValueError(f"folds must be >= 3 with 0 <= fold < folds; got folds={folds}, fold={fold}.")
     splits = {}
     for layer in sorted(set(group_layers.values())):
         groups = sorted((group for group in group_layers if group_layers[group] == layer), key=stable_hash)
-        held = max(1, round(len(groups) * held_out)) if layer not in train_only and len(groups) >= 3 else 0
+        if layer in train_only or len(groups) < 3:
+            for group in groups:
+                splits[group] = "train"
+            continue
+
+        if folds >= 3:
+            if len(groups) < folds:
+                raise SystemExit(
+                    f"Layer {layer!r} has only {len(groups)} sources, fewer than requested folds={folds}."
+                )
+            if group_weights:
+                bins = _balanced_fold_bins(groups, folds, group_weights)
+            else:
+                bins = [groups[idx::folds] for idx in range(folds)]
+            test_bin = fold
+            val_bin = (fold + 1) % folds
+            for bin_idx, members in enumerate(bins):
+                split_name = "test" if bin_idx == test_bin else "val" if bin_idx == val_bin else "train"
+                for group in members:
+                    splits[group] = split_name
+            continue
+
+        if group_weights:
+            n_bins = max(3, int(round(1.0 / held_out)))
+            n_bins = min(n_bins, len(groups))
+            bins = _balanced_fold_bins(groups, n_bins, group_weights)
+            for bin_idx, members in enumerate(bins):
+                split_name = "test" if bin_idx == 0 else "val" if bin_idx == 1 else "train"
+                for group in members:
+                    splits[group] = split_name
+            continue
+
+        held = max(1, round(len(groups) * held_out))
         for index, group in enumerate(groups):
             splits[group] = "test" if index < held else "val" if index < 2 * held else "train"
     return splits
@@ -90,7 +142,41 @@ def annotations_by_image(coco, category_map):
     return grouped, skipped_by_image, warnings
 
 
-def prepare_yolo(coco_path, output_dir, require_both_classes=True, by_layer=False, train_only_layers=()):
+def load_fixed_splits(path):
+    """Read a ``source_id,split`` CSV that freezes which sources are validated and tested."""
+    fixed = {}
+    for row in read_csv(path):
+        source, split = (row.get("source_id") or "").strip(), (row.get("split") or "").strip()
+        if not source or split not in {"train", "val", "test"}:
+            raise SystemExit(f"{path}: every row needs a source_id and a train/val/test split; got {row}.")
+        if fixed.setdefault(source, split) != split:
+            raise SystemExit(f"{path}: {source} is listed in two splits.")
+    if not {"val", "test"} <= set(fixed.values()):
+        raise SystemExit(f"{path}: needs at least one val and one test source.")
+    return fixed
+
+
+def apply_fixed_splits(groups, fixed):
+    """Keep every listed source where it was and send new sources to train, so scores stay comparable."""
+    missing = sorted(group for group, split in fixed.items() if split != "train" and group not in groups)
+    if missing:
+        raise SystemExit(f"Fixed val/test sources missing from the dataset: {missing}")
+    return {group: fixed.get(group, "train") for group in groups}
+
+
+def prepare_yolo(
+    coco_path,
+    output_dir,
+    require_both_classes=True,
+    by_layer=False,
+    train_only_layers=(),
+    balance_by_instances=False,
+    folds=0,
+    fold=0,
+    fixed_splits="",
+):
+    if fixed_splits and (by_layer or folds or balance_by_instances):
+        raise SystemExit("--fixed-splits cannot be combined with --split-by-layer, --folds or --balance-by-instances.")
     coco = load_json(coco_path)
     category_map, unknown = category_mapping(coco.get("categories", []))
     if unknown:
@@ -152,17 +238,32 @@ def prepare_yolo(coco_path, output_dir, require_both_classes=True, by_layer=Fals
     ranked_groups = sorted({group for _, _, _, group, _, _, _ in exportable}, key=stable_hash)
 
     layer_splits = {}
-    if by_layer:
+    if by_layer or folds:
         layers = {}
-        for image, _, corpus_row, group, _, _, _ in exportable:
+        group_weights = defaultdict(int)
+        for image, _, corpus_row, group, _, _, image_class_counts in exportable:
             sources = (corpus_row, image, image.get("metadata") or {})
-            layers.setdefault(group, set()).add(next((x["dataset_layer"] for x in sources if x.get("dataset_layer")), ""))
+            layer_val = next((x["dataset_layer"] for x in sources if x.get("dataset_layer")), "")
+            if by_layer:
+                layers.setdefault(group, set()).add(layer_val)
+            else:
+                layers.setdefault(group, set()).add(layer_val or "default")
+            group_weights[group] += max(1, image_class_counts.get("Au_core", 0) or sum(image_class_counts.values()))
         mixed = sorted(group for group, found in layers.items() if len(found) > 1 or found == {""})
         if mixed:
             raise SystemExit(f"Splitting by layer needs one dataset_layer per source; check: {mixed}")
-        layer_splits = split_by_layer({group: found.pop() for group, found in layers.items()}, train_only_layers)
+        layer_splits = split_by_layer(
+            {group: found.pop() for group, found in layers.items()},
+            train_only_layers,
+            group_weights=group_weights if balance_by_instances else None,
+            folds=folds,
+            fold=fold,
+        )
+
+    fixed = apply_fixed_splits(set(ranked_groups), load_fixed_splits(fixed_splits)) if fixed_splits else {}
 
     for image, source_path, corpus_row, group, split, label_lines, image_class_counts in exportable:
+        split = fixed.get(group, split)
         if split not in {"train", "val", "test"}:
             split = layer_splits.get(group) or split_for_group(group, ranked_groups)
         for class_name, count in image_class_counts.items():
@@ -219,6 +320,7 @@ def prepare_yolo(coco_path, output_dir, require_both_classes=True, by_layer=Fals
                 "sio2_outer_labels": image_class_counts["SiO2_outer"],
                 "annotation_review": "partial" if skipped_labels else "ready",
                 "skipped_review_labels": skipped_labels,
+                "annotation_origin": corpus_row.get("annotation_origin") or image.get("annotation_origin") or image.get("metadata", {}).get("annotation_origin", ""),
                 "nm_per_px": nm_per_px,
                 "calibration_state": "confirmed" if nm_per_px else "missing",
                 "license": license_text,
@@ -270,6 +372,18 @@ def main():
     parser.add_argument(
         "--train-only-layers", default="", help="Comma-separated layers kept out of val and test (with --split-by-layer)."
     )
+    parser.add_argument(
+        "--balance-by-instances",
+        action="store_true",
+        help="Balance whole-source val/test splits by Au_core instance count instead of pure hash order.",
+    )
+    parser.add_argument("--folds", type=int, default=0, help="Enable K-fold cross-validation by whole source (K >= 3).")
+    parser.add_argument("--fold", type=int, default=0, help="Active fold index (0 .. K-1) when --folds is set.")
+    parser.add_argument(
+        "--fixed-splits",
+        default="",
+        help="CSV with source_id,split. Listed sources keep their split and any new source goes to train.",
+    )
     args = parser.parse_args()
 
     print(
@@ -279,6 +393,10 @@ def main():
             require_both_classes=not args.allow_single_class_images,
             by_layer=args.split_by_layer,
             train_only_layers=tuple(filter(None, args.train_only_layers.split(","))),
+            balance_by_instances=args.balance_by_instances,
+            folds=args.folds,
+            fold=args.fold,
+            fixed_splits=args.fixed_splits,
         )
     )
 

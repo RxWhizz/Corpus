@@ -143,7 +143,7 @@ def image_paths(root):
 def main():
     parser = argparse.ArgumentParser(description="Create a CVAT project/task and upload local Corpus images.")
     parser.add_argument("--base-url", default=os.environ.get("CVAT_URL", "http://localhost:8080"))
-    parser.add_argument("--username", default=os.environ.get("CVAT_USERNAME", "luis"))
+    parser.add_argument("--username", default=os.environ.get("CVAT_USERNAME", ""))
     parser.add_argument("--password", default=os.environ.get("CVAT_PASSWORD", ""))
     parser.add_argument("--project-name", default="Corpus Au@SiO2 Core-Shell v0")
     parser.add_argument("--task-name", default="Corpus visual-reviewed 324 v0")
