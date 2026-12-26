@@ -1,5 +1,60 @@
-# Python tooling config for the Corpus scientific core.
-# The Electron app is configured in package.json; this file covers pytest and ruff.
+# Python packaging and tooling for the Corpus scientific core.
+# The Electron app is configured in package.json; this file covers the
+# pip-installable measurement package, pytest and ruff.
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+# "corpus" is taken on PyPI by an unrelated project; the import name is `corpus`.
+name = "corpus-tem"
+dynamic = ["version"]
+description = "Nanoparticle metrology for transmission electron microscopy images"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+authors = [{ name = "Luis Gerardo Ochoa Balderrama" }]
+keywords = ["TEM", "nanoparticles", "core-shell", "metrology", "image segmentation"]
+classifiers = [
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Image Processing",
+]
+# Only what `corpus` and `measurement_modes` import. The dataset and training
+# tools run from a clone and need the full requirements.txt.
+dependencies = [
+    "opencv-python>=4.8,<5",
+    "numpy>=1.24",
+    "pillow>=10.0",
+    "matplotlib>=3.7",
+]
+
+[project.optional-dependencies]
+# Runtime for the optional AI backend. Ultralytics is licensed under AGPL-3.0.
+ai = ["ultralytics>=8.3"]
+
+[project.scripts]
+corpus-measure = "measurement_modes:cli"
+corpus-validate = "corpus.validation.__main__:main"
+
+[project.urls]
+Repository = "https://github.com/RxWhizz/Corpus"
+Issues = "https://github.com/RxWhizz/Corpus/issues"
+Changelog = "https://github.com/RxWhizz/Corpus/blob/main/CHANGELOG.md"
+
+[tool.setuptools]
+py-modules = ["measurement_modes"]
+
+[tool.setuptools.packages.find]
+include = ["corpus", "corpus.*"]
+# The smoke test drives files that only exist in a clone of the repository.
+exclude = ["corpus.dev", "corpus.dev.*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "corpus.__version__" }
 
 [tool.pytest.ini_options]
 minversion = "7.0"

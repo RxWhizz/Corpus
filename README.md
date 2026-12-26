@@ -98,6 +98,18 @@ Installers for Windows and Linux are on the
 include AI segmentation. They also need Python with the packages in
 `requirements.txt`.
 
+**Command line only**
+
+To measure without the application, Python and Git are enough:
+
+```bash
+python -m pip install "git+https://github.com/RxWhizz/Corpus.git"
+corpus-measure --help
+```
+
+`corpus-measure` takes the same options as `measurement_modes.py` and writes its results
+to the current folder. `corpus-validate` compares results with reference measurements.
+
 ## Quick start
 
 The repository includes six synthetic images with known dimensions, so you can
@@ -241,8 +253,9 @@ npm run qa:gui                      # drive the application with the demo image
 | `corpus_pipeline/`, `training/` | Dataset curation, training and evaluation |
 | `tests/`, `scripts/` | Test suite and demo data generators |
 
-Bug reports and suggestions are welcome in
-[Issues](https://github.com/RxWhizz/Corpus/issues).
+Bug reports, suggestions and contributions are welcome. See
+[how to contribute](CONTRIBUTING.md), [where to get help](SUPPORT.md) and the
+[code of conduct](CODE_OF_CONDUCT.md).
 
 ## Citation
 

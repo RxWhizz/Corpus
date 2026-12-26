@@ -1,0 +1,19 @@
+name: Suggestion / Sugerencia
+description: Propose an improvement. English or Spanish.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you need to do? / ¿Qué necesitas hacer?
+      description: Describe the samples or the task. / Describe las muestras o la tarea.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could Corpus help? / ¿Cómo podría ayudar Corpus?
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you do it today? / ¿Cómo lo haces hoy?

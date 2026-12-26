@@ -1,0 +1,14 @@
+name: Question or experience / Pregunta o experiencia
+description: Ask for help, or tell us how Corpus measured your samples. English or Spanish.
+labels: [question]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question or experience / Tu pregunta o experiencia
+      description: >-
+        If you compared Corpus with other measurements, tell us the type of particle, how
+        many you measured and with which program. / Si comparaste Corpus con otras
+        medidas, cuéntanos el tipo de partícula, cuántas mediste y con qué programa.
+    validations:
+      required: true

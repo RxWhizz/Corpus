@@ -43,6 +43,19 @@ jobs:
       - name: Unit tests
         run: pytest tests -q
 
+      - name: Install the package in a clean environment
+        run: |
+          python -m venv "$RUNNER_TEMP/pkg"
+          "$RUNNER_TEMP/pkg/bin/pip" install .
+          mkdir "$RUNNER_TEMP/out" && cd "$RUNNER_TEMP/out"
+          "$RUNNER_TEMP/pkg/bin/corpus-measure" \
+            --image "$GITHUB_WORKSPACE/Examples/demo_dataset/images/demo_001_core_shell_spheres.png" \
+            --scale 100 --manual-scale-px 100 --shape-preset spheres --mode both \
+            --au-min-radius 5 --au-max-radius 40 \
+            --sio2-min-radius 30 --sio2-max-radius 90 > /dev/null
+          python -c "import json; assert len(json.load(open('measurements.json'))['measurements']) == 4"
+          "$RUNNER_TEMP/pkg/bin/corpus-validate" --print-schema
+
       - name: Set up Node
         uses: actions/setup-node@v4
         with:

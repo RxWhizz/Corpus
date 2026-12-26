@@ -1,0 +1,48 @@
+name: Bug report / Reportar un fallo
+description: Something does not work or gives a wrong result. English or Spanish.
+labels: [bug]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened? / ¿Qué pasó?
+      description: Say also what you expected. / Di también qué esperabas.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / Pasos para repetirlo
+      description: >-
+        If you can, use an image from Examples/demo_dataset. Only attach images you may
+        publish. / Si puedes, usa una imagen de Examples/demo_dataset. Adjunta solo
+        imágenes que puedas hacer públicas.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Corpus version / Versión de Corpus
+      description: It is saved as corpus_version in measurements.json.
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: Operating system / Sistema operativo
+      options: [Windows, Linux, macOS]
+    validations:
+      required: true
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Segmentation engine / Motor de segmentación
+      options: [Classical / Clásico, AI / IA, Hybrid / Híbrido, Not applicable / No aplica]
+  - type: textarea
+    id: output
+    attributes:
+      label: Error message or settings / Mensaje de error o ajustes
+      description: >-
+        Paste the error text, or analysis_settings and filter_settings from
+        measurements.json.
+      render: text
