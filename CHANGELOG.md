@@ -13,10 +13,17 @@ All notable changes to Corpus are documented here. The format follows
 - Replace the placeholder maintainer email in `package.json` before publishing
   `.deb`/`.rpm` packages (see `AUTHORS.md`).
 
-## [1.1.1] - unreleased
+## [1.1.1] - 2026-12-26
 
 This version also brings to the installers everything listed under 1.1.0, which was
 published on Zenodo only.
+
+### Added
+
+- **Installation with `pip`** — the measurement core installs from GitHub without
+  the application, with the `corpus-measure` and `corpus-validate` commands.
+- Guides to contribute and get help, a code of conduct, and issue and pull request
+  templates.
 
 ### Fixed
 
