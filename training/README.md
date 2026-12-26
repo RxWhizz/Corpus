@@ -78,6 +78,13 @@ Current pipeline state, with a concrete next action:
 npm.cmd run training:readiness
 ```
 
+To download open-access PDFs from a list of sources, copy `sources.example.csv` to
+`sources.csv`, edit it and run:
+
+```powershell
+npm.cmd run training:ingest-sources
+```
+
 When PDFs are already present under `data\external\papers`, run the local
 pipeline through Label Studio package creation:
 
