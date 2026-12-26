@@ -457,7 +457,7 @@ def relative_to_root(path):
     if not path:
         return ""
     try:
-        return str(Path(path).resolve().relative_to(ROOT))
+        return Path(path).resolve().relative_to(ROOT).as_posix()
     except Exception:
         return str(path)
 
@@ -465,7 +465,7 @@ def relative_to_root(path):
 def resolve_path(value):
     if not value:
         return None
-    path = Path(value)
+    path = Path(str(value).replace("\\", "/"))
     if path.is_absolute():
         return path
     return ROOT / path

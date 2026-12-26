@@ -180,7 +180,7 @@ def stage_validation():
 
 
 def stage_backends():
-    """The segmentation backend contract is intact and ML-free."""
+    """The segmentation backend contract is intact and imports no ML runtime lazily."""
     import cv2
 
     from corpus.segmentation import available_backends, get_backend
@@ -191,14 +191,14 @@ def stage_backends():
     names = available_backends()
     for name in names:
         backend = get_backend(name)
-        if backend.requires_ml:
-            return False, f"backend {name} requires an ML runtime in a v1.0 build"
+        if name in {"classical", "manual"} and backend.requires_ml:
+            return False, f"backend {name} must not require an ML runtime"
     result = get_backend("classical").predict(image)
     if not result.contours:
         return False, "classical backend found no contours in the demo image"
     for module in ("torch", "ultralytics", "tensorflow"):
         if module in sys.modules:
-            return False, f"{module} was imported by the classical path"
+            return False, f"{module} was imported by the classical/lazy path"
     return True, f"backends={names}, classical found {len(result.contours)} contours"
 
 

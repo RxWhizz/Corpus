@@ -1,0 +1,33 @@
+{
+  "title": "Corpus: TEM nanoparticle metrology and dataset curation",
+  "upload_type": "software",
+  "version": "1.1.0",
+  "license": "MIT",
+  "access_right": "open",
+  "creators": [
+    {
+      "name": "Ochoa Balderrama, Luis Gerardo",
+      "affiliation": "Universidad de Sonora",
+      "orcid": "0009-0001-0485-1895"
+    }
+  ],
+  "description": "<p>Desktop application to measure nanoparticles in TEM images and to curate those images into annotated datasets. It works with classical image processing and, optionally, with a YOLO segmentation model that is published separately. Every result keeps its scale calibration, settings and review status.</p><p>Corpus was developed from <a href=\"https://github.com/Tesla-SHT/Particle-Size-Distribution-Counter\">Particle-Size-Distribution-Counter</a> by Tesla-SHT (2023, ISC licence).</p>",
+  "keywords": [
+    "TEM",
+    "nanoparticles",
+    "core-shell",
+    "metrology",
+    "image segmentation"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/Tesla-SHT/Particle-Size-Distribution-Counter",
+      "relation": "isDerivedFrom",
+      "resource_type": "software",
+      "scheme": "url"
+    }
+  ],
+  "references": [
+    "Shen, H. (Tesla-SHT) (2023). Particle-Size-Distribution-Counter [Software]. https://github.com/Tesla-SHT/Particle-Size-Distribution-Counter"
+  ]
+}

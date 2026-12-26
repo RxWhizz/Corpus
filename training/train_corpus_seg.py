@@ -209,7 +209,19 @@ def run_training(dataset_dir, config, run_dir):
         str(config.get("model_name", "yolo11s-seg.pt")),
         "--fallback-model",
         str(config.get("fallback_model", "yolo11n-seg.pt")),
+        "--seed",
+        str(config.get("seed", 0)),
+        "--flipud",
+        str(config.get("flipud", 0.0)),
+        "--degrees",
+        str(config.get("degrees", 0.0)),
+        "--save-period",
+        str(config.get("save_period", 10)),
     ]
+    if config.get("weights"):
+        command.extend(["--weights", str(config["weights"])])
+    if float(config.get("time", 0) or 0) > 0:
+        command.extend(["--time", str(config["time"])])
     if config.get("device") not in (None, ""):
         command.extend(["--device", str(config.get("device"))])
     subprocess.check_call(command)

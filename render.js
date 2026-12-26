@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const electron = require('electron');
 const echarts = require('echarts');
-const { ipcRenderer } = electron;
+const { ipcRenderer, webUtils } = electron;
 
 const BROWSER_IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.svg']);
 
@@ -19,6 +19,19 @@ async function resolvePreviewSrc(filePath) {
     if (result && result.ok) return result.dataUrl;
   } catch (_) {}
   return null;
+}
+
+function selectedFilePath(file) {
+    if (!file) {
+        return '';
+    }
+    if (file.path) {
+        return file.path;
+    }
+    if (webUtils && typeof webUtils.getPathForFile === 'function') {
+        return webUtils.getPathForFile(file);
+    }
+    return '';
 }
 
 let Scale = document.getElementById('scale');
@@ -52,6 +65,15 @@ const sio2MaxRadiusInput = document.getElementById('sio2MaxRadius');
 const manualScalePx = document.getElementById('manualScalePx');
 const excludeEdges = document.getElementById('excludeEdges');
 const watershed = document.getElementById('watershed');
+const segmentationBackend = document.getElementById('segmentationBackend');
+const aiModelControls = document.getElementById('aiModelControls');
+const aiModelSelect = document.getElementById('aiModelSelect');
+const aiModelPath = document.getElementById('aiModelPath');
+const browseAiModelButton = document.getElementById('browseAiModelButton');
+const aiConfidenceInput = document.getElementById('aiConfidence');
+const applyMaskCleanup = document.getElementById('applyMaskCleanup');
+const autoImageSize = document.getElementById('autoImageSize');
+const cleanupOpeningFractionInput = document.getElementById('cleanupOpeningFraction');
 const processButton = document.getElementById('processButton');
 const recommendedSettingsButton = document.getElementById('recommendedSettingsButton');
 const measurementHint = document.getElementById('measurementHint');
@@ -730,7 +752,18 @@ function summarizeMeasurements(payload) {
         </div>
     `).join('');
 
+    const backendBadgeHtml = payload.review_required || (payload.segmentation_backend && payload.segmentation_backend !== 'classical')
+        ? `
+        <div class="metric" style="border-color:#d97706; background:#fffbeb;">
+            <strong>${escapeHtml(payload.segmentation_backend || 'ai')}</strong>
+            Propuesta IA · revisión requerida<br>
+            ${escapeHtml(payload.model_version || 'modelo local')}
+        </div>
+        `
+        : '';
+
     measurementSummary.innerHTML = `
+        ${backendBadgeHtml}
         <div class="metric">
             <strong>${objectSummary.paired || 0}/${objectSummary.objects || 0}</strong>
             objetos emparejados
@@ -1341,7 +1374,11 @@ imageInput.addEventListener('change', (event) => {
         loadScalePreview(null);
         return;
     }
-    const filePath = event.target.files[0].path;
+    const filePath = selectedFilePath(event.target.files[0]);
+    if (!filePath) {
+        alert('No se pudo leer la ruta local de la imagen seleccionada.');
+        return;
+    }
     console.log(filePath);
     image = filePath;
     console.log(`Selected image: ${image}`);
@@ -1423,6 +1460,12 @@ processButton.addEventListener('click', () => {
             throw new Error('SiO2 min radius must be smaller than SiO2 max radius.');
         }
 
+        const selectedBackend = segmentationBackend ? segmentationBackend.value : 'classical';
+        const chosenModelPath = aiModelPath ? aiModelPath.value.trim() : '';
+        if ((selectedBackend === 'ai' || selectedBackend === 'hybrid') && !chosenModelPath) {
+            throw new Error('Selecciona un archivo de pesos (.pt) para ejecutar el backend de IA/Híbrido.');
+        }
+
         setProcessing(true);
         measurementSummary.innerHTML = '<div class="metric"><strong>...</strong>Procesando imagen…</div>';
         measurementDetails.innerHTML = '';
@@ -1449,7 +1492,13 @@ processButton.addEventListener('click', () => {
             auMaxRadius,
             sio2MinRadius,
             sio2MaxRadius,
-            histogramBinWidth
+            histogramBinWidth,
+            segmentationBackend: selectedBackend,
+            modelPath: chosenModelPath,
+            aiConfidence: aiConfidenceInput ? parseNumberWithDefault(aiConfidenceInput, 0.25) : 0.25,
+            cleanupOpeningFraction: cleanupOpeningFractionInput ? parseNumberWithDefault(cleanupOpeningFractionInput, 0.2) : 0.2,
+            applyMaskCleanup: applyMaskCleanup ? applyMaskCleanup.checked : true,
+            autoImageSize: autoImageSize ? autoImageSize.checked : true
         });
     } catch (error) {
         alert(error.message);
@@ -1514,14 +1563,17 @@ let selectedImage = null;
 let selectedSource = null;
 let selectedTriagePath = null;
 let selectedTriageRow = null;
+let postRefreshLog = null;
 
 function setLog(message, payload) {
     const detail = payload ? `\n${JSON.stringify(payload, null, 2)}` : '';
     corpusLog.textContent = `${new Date().toLocaleTimeString()} - ${message}${detail}`;
 }
 
-function sendCorpusCommand(command, args = []) {
-    setLog(`Running ${command}...`);
+function sendCorpusCommand(command, args = [], options = {}) {
+    if (!options.quiet) {
+        setLog(`Running ${command}...`);
+    }
     corpusProgress.style.display = 'block';
     corpusProgress.removeAttribute('value');
     ipcRenderer.send('corpus-command', { command, args });
@@ -1785,6 +1837,12 @@ document.getElementById('triageFiguresButton').addEventListener('click', () => {
     sendCorpusCommand('triageFigures', ['--clean']);
 });
 
+document.getElementById('runSemiautoPipelineButton').addEventListener('click', () => {
+    sendCorpusCommand('runSemiautoPipeline', [
+        '--skip-ingest',
+    ]);
+});
+
 document.getElementById('acceptTriageCandidateButton').addEventListener('click', () => {
     if (!selectedTriageRow) {
         setLog('Select a triage row first.');
@@ -1804,6 +1862,20 @@ document.getElementById('acceptTriageCandidateButton').addEventListener('click',
         '--source-pdf', selectedTriageRow.source_pdf || '',
         '--page', selectedTriageRow.page || '',
         '--panel-label', selectedTriageRow.panel_label || '',
+    ]);
+});
+
+document.getElementById('buildReviewBatchButton').addEventListener('click', () => {
+    sendCorpusCommand('buildReviewBatch', [
+        '--triage', 'data/interim/figures/triaged',
+        '--out', 'data/annotations/core_shell_review_v0',
+    ]);
+});
+
+document.getElementById('buildLabelStudioButton').addEventListener('click', () => {
+    sendCorpusCommand('exportLabelStudioPackage', [
+        '--review-batch', 'data/annotations/core_shell_review_v0',
+        '--out', 'data/annotations/label_studio_core_shell_v0',
     ]);
 });
 
@@ -1885,6 +1957,15 @@ document.getElementById('hashImagesButton').addEventListener('click', () => {
     sendCorpusCommand('metadata', ['hash-images']);
 });
 
+document.getElementById('importLabelStudioButton').addEventListener('click', () => {
+    const exportPath = document.getElementById('labelStudioExportPath').value || 'data/annotations/label_studio_core_shell_v0/result.json';
+    sendCorpusCommand('importLabelStudio', [
+        '--export', exportPath,
+        '--out', 'data/annotations/coco_master.json',
+        '--image-root', 'data/annotations/label_studio_core_shell_v0/images',
+    ]);
+});
+
 document.getElementById('exportCocoButton').addEventListener('click', () => {
     sendCorpusCommand('exportDataset', ['--coco']);
 });
@@ -1897,9 +1978,24 @@ document.getElementById('auditButton').addEventListener('click', () => {
     sendCorpusCommand('exportDataset', ['--audit']);
 });
 
+document.getElementById('auditReadinessButton').addEventListener('click', () => {
+    sendCorpusCommand('auditLabelingReadiness');
+});
+
 ipcRenderer.on('corpus-result', (event, result) => {
     corpusProgress.style.display = 'none';
     corpusProgress.value = 0;
+    if (['auditLabelingReadiness', 'runSemiautoPipeline'].includes(result.command)) {
+        postRefreshLog = {
+            message: result.message || 'AI readiness updated.',
+            payload: result,
+        };
+        setLog(postRefreshLog.message, result);
+        if (result.ok !== false) {
+            sendCorpusCommand('status', [], { quiet: true });
+        }
+        return;
+    }
     setLog(result.message || 'Corpus command finished.', result.ok === false ? result : null);
     if (result.command === 'status' && result.ok) {
         corpusState = result;
@@ -1908,6 +2004,10 @@ ipcRenderer.on('corpus-result', (event, result) => {
             selectedImage = corpusState.images.find((imageRow) => imageRow.image_id === selectedId) || null;
         }
         renderCorpusState();
+        if (postRefreshLog) {
+            setLog(postRefreshLog.message, postRefreshLog.payload);
+            postRefreshLog = null;
+        }
         return;
     }
 
@@ -1915,3 +2015,57 @@ ipcRenderer.on('corpus-result', (event, result) => {
         sendCorpusCommand('status');
     }
 });
+
+function updateAiBackendControls() {
+    if (!segmentationBackend || !aiModelControls) return;
+    const usesAi = segmentationBackend.value === 'ai' || segmentationBackend.value === 'hybrid';
+    aiModelControls.style.display = usesAi ? 'grid' : 'none';
+}
+
+async function refreshAiModelList() {
+    if (!aiModelSelect) return;
+    try {
+        const models = await ipcRenderer.invoke('list-ai-models');
+        aiModelSelect.innerHTML = '<option value="">(Seleccionar o buscar archivo .pt)</option>';
+        for (const item of models || []) {
+            const opt = document.createElement('option');
+            opt.value = item.path;
+            opt.textContent = item.label;
+            aiModelSelect.appendChild(opt);
+        }
+        if (models && models.length && aiModelPath && !aiModelPath.value.trim()) {
+            aiModelSelect.value = models[0].path;
+            aiModelPath.value = models[0].path;
+        }
+    } catch (_) {}
+}
+
+if (segmentationBackend) {
+    segmentationBackend.addEventListener('change', () => {
+        updateAiBackendControls();
+        if (segmentationBackend.value !== 'classical') {
+            refreshAiModelList();
+        }
+    });
+    updateAiBackendControls();
+}
+
+if (aiModelSelect && aiModelPath) {
+    aiModelSelect.addEventListener('change', () => {
+        if (aiModelSelect.value) {
+            aiModelPath.value = aiModelSelect.value;
+        }
+    });
+}
+
+if (browseAiModelButton && aiModelPath) {
+    browseAiModelButton.addEventListener('click', async () => {
+        const chosen = await ipcRenderer.invoke('show-open-model-dialog');
+        if (chosen) {
+            aiModelPath.value = chosen;
+            if (aiModelSelect) aiModelSelect.value = '';
+        }
+    });
+}
+
+refreshAiModelList();

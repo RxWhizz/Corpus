@@ -16,8 +16,7 @@ resolve_revive_dir() {
   fi
   local candidates=(
     "$ROOT/../revive-rocm-gfx803"
-    "/media/luis-ochoa/Nuevo vol/revive-rocm-gfx803"
-    "/home/luis-ochoa/Documents/Vscode/revive-rocm-gfx803"
+    "$HOME/revive-rocm-gfx803"
   )
   local candidate
   for candidate in "${candidates[@]}"; do
@@ -48,7 +47,7 @@ data-root; revive's build script requires roughly 80 GB free.
 
 Suggested host setup:
   cd "$REVIVE_DIR"
-  sudo REVIVE_DOCKER_SIZE_GB=250 bash scripts/prepare_external_docker_root.sh "/media/luis-ochoa/Nuevo vol"
+  sudo REVIVE_DOCKER_SIZE_GB=250 bash scripts/prepare_external_docker_root.sh /path/to/external/disk
   make build
 
 Then rerun:

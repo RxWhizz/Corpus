@@ -54,8 +54,8 @@ result reproducible.
 - COCO as the master annotation format; YOLO-seg exports derived from it.
 - Deterministic, leakage-checked train/val/test splits.
 
-**No AI model is required, bundled, or run.** See
-[Hybrid AI readiness](#hybrid-ai-readiness).
+**AI segmentation is optional and no model is bundled.** The classical path never
+loads one. See [AI segmentation](#ai-segmentation-optional).
 
 ---
 
@@ -194,7 +194,7 @@ settings, and the Corpus version:
 
 ```json
 "run_fingerprint": {
-  "corpus_version": "1.0.0",
+  "corpus_version": "1.1.0",
   "image_sha256": "…",
   "settings_sha256": "…"
 }
@@ -295,20 +295,96 @@ Guarantees enforced by the pipeline:
 
 ```bash
 npm run training:synthetic-bundle    # end-to-end smoke bundle
+npm run training:readiness           # one report: labeling/training state
 npm run training:package             # package from a CVAT COCO import
 npm run training:audit               # audit a prepared dataset
 ```
+
+Semi-autonomous ingestion and Label Studio review:
+
+```bash
+cp sources.example.csv sources.csv
+npm run training:ingest-sources         # legal/open PDF ingestion from sources.csv
+python training/extract_paper_figures.py --batch data/external/papers --out data/interim/figures/pdf_extracted
+npm run figures:triage                  # TEM / graph / abstract / mixed triage
+npm run training:build-review-batch     # deduplicate and prelabel review candidates
+npm run training:label-studio-package   # tasks.json + label_config.xml + contact sheet
+npm run training:import-label-studio    # Label Studio JSON → COCO master
+```
+
+If the PDFs are already in `data/external/papers`, this single command runs
+extraction, triage, deduplication and Label Studio package creation:
+
+```bash
+npm run training:pipeline
+```
+
+It does not delete existing manual review folders by default. Add the explicit
+`--clean-triage`, `--clean-review-batch` or `--clean-label-studio` flags only
+when you intentionally want a fresh regenerated batch.
+
+The readiness report is written to `reports/labeling_readiness.md`. Its states
+are intentionally plain: `ready_for_labeling` means the package is ready for
+Label Studio; `coco_smoke_ready` means masks were imported and can be converted;
+`training_smoke_ready` or above means YOLO-seg can start in Colab.
+
+Expanded 200-image review batch:
+
+```bash
+npm run training:build-review-200
+npm run training:label-studio-200
+npm run training:readiness-200
+```
+
+This intentionally includes `mixed_figure` rows as `needs_review` tasks so a
+human can recover useful TEM panels that the automatic splitter could not trust.
+Use this expanded batch for coverage; use the smaller default batch when you
+want only the cleanest automatic TEM candidates.
+
+Large 800-image review batch:
+
+```bash
+npm run training:build-review-800
+npm run training:label-studio-800
+npm run training:readiness-800
+```
+
+This combines multiple triage runs plus the local pretraining-image bundle,
+then runs visual pre-screening and global deduplication. The output is a large
+Label Studio task pool, not final YOLO truth; images still need reviewed
+`Au_core` and `SiO2_outer` masks before real core-shell training.
+
+Label Studio is the recommended local annotation station for the first real
+Au@SiO2 dataset. Corpus/Codex can prelabel and package candidates, but final
+`Au_core` and `SiO2_outer` masks must still be reviewed by a researcher.
 
 See [`training/README.md`](training/README.md) and
 [`docs/dataset_sources.md`](docs/dataset_sources.md).
 
 ---
 
-## Hybrid AI readiness
+## AI segmentation (optional)
 
-Corpus v1.0 ships the *interface* for AI segmentation, not a model. Everything
-downstream consumes a `SegmentationResult`, so a future backend can be added
-without touching the measurement contract:
+Corpus can use a trained YOLO-seg model to propose cores and outer contours. The
+model ([10.5281/zenodo.25651702](https://doi.org/10.5281/zenodo.25651702)) and its
+training images ([10.5281/zenodo.25651650](https://doi.org/10.5281/zenodo.25651650)) are published
+separately; the model is AGPL-3.0 and Corpus itself is MIT.
+
+```bash
+python -m pip install ultralytics
+python measurement_modes.py --image image.png --scale 50 --manual-scale-px 100 \
+  --backend ai --model corpus_v10_best.pt
+```
+
+`--backend hybrid` falls back to the classical method when the model finds
+nothing. On 27 test images from 9 articles not used in training, F1 was 94.0
+and the mean diameter error 4.5 %. Shell thickness is less reliable (mean error
+11.7 %). References were model-assisted labels in pixels, not blind manual
+measurements in nanometres. Details, in Spanish:
+[`docs/entrenamiento-v10.md`](docs/entrenamiento-v10.md) and
+[`docs/conjunto-v11.md`](docs/conjunto-v11.md).
+
+Every backend returns the same `SegmentationResult`:
 
 ```python
 from corpus.segmentation import get_backend
@@ -377,14 +453,18 @@ It is not a fork or port of any of the following, and redistributes none of them
 ```bash
 python -m pip install -r requirements-dev.txt
 
-pytest tests -q                     # 364 tests
+pytest tests -q                     # 454 tests
 ruff check .                        # lint
 python -m corpus.dev.smoke          # end-to-end smoke: measurement, demo,
                                     # dataset pipeline, validation, backends
 node --check main.js && node --check render.js
+npm run qa:gui                    # launches Electron and clicks through the
+                                  # synthetic Particle Measurement flow
 ```
 
 Or through npm: `npm test`, `npm run lint`, `npm run smoke`, `npm run check:node`.
+The GUI smoke test writes screenshots, export files and a JSON report under
+`reports/gui_qa/`, which is ignored by Git.
 
 ### Layout
 
@@ -423,10 +503,11 @@ including the run fingerprint.
 ```bibtex
 @software{corpus,
   title  = {Corpus: TEM nanoparticle metrology and dataset curation},
-  author = {{Corpus contributors}},
+  author = {{Ochoa Balderrama}, Luis Gerardo},
   year   = {2026},
   url    = {https://github.com/RxWhizz/Corpus},
-  note   = {Version 1.0.0}
+  doi    = {10.5281/zenodo.25651733},
+  note   = {Version 1.1.0}
 }
 ```
 
@@ -439,6 +520,10 @@ numbers remain your responsibility.
 ## License and attribution
 
 MIT — see [`LICENSE`](LICENSE).
+
+Corpus grew out of [Particle-Size-Distribution-Counter](https://github.com/Tesla-SHT/Particle-Size-Distribution-Counter)
+by Tesla-SHT (2023, ISC licence). See
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 Authorship, maintainership, third-party components and data provenance are set
 out in [`AUTHORS.md`](AUTHORS.md).

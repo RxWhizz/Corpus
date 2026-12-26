@@ -33,9 +33,14 @@ class TestNoMlDependency:
         for module in ("torch", "ultralytics", "tensorflow"):
             assert module not in sys.modules
 
-    def test_shipped_backends_declare_no_ml_requirement(self):
-        for name in available_backends():
+    def test_non_ml_backends_declare_no_ml_requirement(self):
+        for name in ("classical", "manual"):
             assert get_backend(name).requires_ml is False
+        for name in ("ai", "hybrid"):
+            assert get_backend(name).requires_ml is True
+            # Constructing ML backends must remain lazy and not import ML libraries.
+            for module in ("torch", "ultralytics", "tensorflow"):
+                assert module not in sys.modules
 
 
 class TestRegistry:

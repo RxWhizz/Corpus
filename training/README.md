@@ -55,13 +55,140 @@ python training\fetch_training_assets.py seed-sources
 After extracting embedded PDF images, triage them before CVAT curation:
 
 ```powershell
-python training\extract_paper_figures.py --pdf "Examples\pdfs TEM\materials-17-02213-v2.pdf" --out data\interim\figures\pdf_extracted\materials-17-02213
+Copy-Item sources.example.csv sources.csv
+python training\ingest_sources.py --sources sources.csv --out data\external\papers
+python training\extract_paper_figures.py --batch data\external\papers --out data\interim\figures\pdf_extracted
 python training\triage_pdf_figures.py --input data\interim\figures\pdf_extracted --out data\interim\figures\triaged --clean
+python training\build_review_batch.py --triage data\interim\figures\triaged --out data\annotations\core_shell_review_v0
 ```
 
 The triage step separates TEM candidates, graphs, abstracts/schemes, mixed figures, and dense TEM tiles. Review `data/interim/figures/triaged/figure_triage_manifest.csv` before exporting anything to CVAT.
 
 The machine-readable inventory is `training/seed_sources.json`; the human guide is `docs/local_pdf_sources.md`.
+
+## Semi-Autonomous Label Studio Flow
+
+Corpus can prepare Label Studio packages for local, SAM-assisted review. The
+automation handles ingestion, extraction, triage, deduplication, prelabels and
+COCO/YOLO conversion. Human review is still required for final masks.
+
+Current pipeline state, with a concrete next action:
+
+```powershell
+npm.cmd run training:readiness
+```
+
+When PDFs are already present under `data\external\papers`, run the local
+pipeline through Label Studio package creation:
+
+```powershell
+npm.cmd run training:pipeline
+```
+
+The default run preserves existing manual review folders. For a fully fresh
+regeneration, call `training\run_semiauto_pipeline.py` directly with
+`--clean-triage`, `--clean-review-batch` and/or `--clean-label-studio`.
+
+This writes `reports\labeling_readiness.md`. A good pre-annotation deliverable
+says `ready_for_labeling`; a good post-annotation deliverable says
+`training_smoke_ready`, `training_pilot_ready`, `training_v0_ready` or
+`training_publication_ready`.
+
+Build the expanded review batch when the goal is volume for human/SAM review:
+
+```powershell
+npm.cmd run training:build-review-200
+npm.cmd run training:label-studio-200
+npm.cmd run training:readiness-200
+```
+
+Current expected output for this batch is about 221 Label Studio tasks from 225
+deduplicated candidates. Most are `mixed_figure`/`needs_review`, by design:
+they are candidates for human recovery, not confirmed training truth.
+
+Build the 800-image large review pool:
+
+```powershell
+npm.cmd run training:build-review-800
+npm.cmd run training:label-studio-800
+npm.cmd run training:readiness-800
+```
+
+This large pool combines triaged PDF figures and the local pretraining image
+bundle, applies visual pre-screening, removes exact and near duplicates, and
+exports 800 Label Studio tasks. It is meant for semi-automated review/SAM
+labeling; only reviewed polygon masks become YOLO training truth.
+
+Create a Label Studio package from a review batch:
+
+```powershell
+python training\export_label_studio_package.py `
+  --review-batch data\annotations\core_shell_review_v0 `
+  --out data\annotations\label_studio_core_shell_v0
+```
+
+Start Label Studio with local-file access pointing at the package images folder:
+
+```powershell
+$env:LABEL_STUDIO_LOCAL_FILES_SERVING_ENABLED="true"
+$env:LABEL_STUDIO_LOCAL_FILES_DOCUMENT_ROOT="C:\path\to\Corpus\data\annotations\label_studio_core_shell_v0\images"
+label-studio start
+```
+
+In Label Studio:
+
+- Create `Corpus Au@SiO2 Core-Shell v0`.
+- Paste `label_config.xml` from the package.
+- Import `tasks.json`.
+- Optionally connect a SAM/SAM2 ML backend for assisted masks.
+- Export completed work as Label Studio JSON to `result.json`.
+
+Import the Label Studio export back into Corpus:
+
+```powershell
+python training\import_label_studio.py `
+  --export data\annotations\label_studio_core_shell_v0\result.json `
+  --out data\annotations\coco_master.json `
+  --image-root data\annotations\label_studio_core_shell_v0\images
+```
+
+Then prepare and audit YOLO-seg:
+
+```powershell
+python training\prepare_yolo_seg.py --coco data\annotations\coco_master.json --out data\training\yolo_seg
+python training\audit_training_dataset.py --dataset data\training\yolo_seg --target smoke
+```
+
+## Codex-Assisted Review Labels
+
+Codex can act as a local ingestion and prelabeling engine for review-level
+labels. Use it to sort extracted figures into practical buckets, generate
+manifests, prepare CVAT packages, and audit missing metadata. Treat these
+labels as triage, not final scientific ground truth.
+
+Recommended review labels:
+
+- `core_shell_candidate`: likely useful for `Au_core` + `SiO2_outer` masks.
+- `needs_review`: may contain useful panels, but needs a human decision first.
+- `decorated_or_other`: useful future/negative morphology, not v0 core-shell.
+- `not_core_shell`: graph, scheme, QR, non-microscopy, or unusable image.
+
+Apply a Codex/human prelabel CSV to a review manifest:
+
+```powershell
+python training\apply_review_prelabels.py `
+  --manifest data\annotations\core_shell_review_v0\core_shell_review_manifest.csv `
+  --prelabels data\annotations\core_shell_review_v0\codex_prelabel_manifest.csv `
+  --out-manifest data\annotations\core_shell_review_v0\codex_prelabel_manifest_scripted.csv `
+  --by-label-dir data\annotations\core_shell_review_v0\by_codex_prelabel `
+  --cvat-out data\annotations\cvat_core_shell_v0_seed `
+  --image-root data\annotations\core_shell_review_v0\images
+```
+
+The script copies images into category folders, writes a CVAT seed package, and
+creates a contact sheet for quick visual QA. The CVAT package still requires
+manual or SAM-assisted masks. Corpus must not treat prelabels as YOLO-seg
+labels.
 
 ## Local Flow
 
@@ -391,3 +518,85 @@ under `reports/segmentation_benchmark/`. AI and hybrid predictions retain
 - Splits are assigned by source group when no explicit split exists.
 - Do not split tiles from the same source/micrograph across train/val/test.
 - Local machine is for curation/conversion/audit; Colab/cloud GPU is for training.
+
+## SAM proposals and local review
+
+SAM proposes `Au_core` / `SiO2_outer` pairs; a person approves or corrects them.
+Proposals stay as predictions in `tasks.json` and are never imported on their own.
+
+```bash
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+pip install git+https://github.com/facebookresearch/segment-anything.git
+# weights: data/models/sam_vit_b_01ec64.pth (375 MB, official Meta release)
+
+npm run training:sam-propose      # proposals, overlays and tasks.json, most promising first
+npm run training:review           # http://localhost:8770, saves result.json after each decision
+npm run training:import-reviewed  # reviewed masks -> data/annotations/coco_master.json
+```
+
+Encoding takes about 15 s per image on 3 cores and is cached in
+`data/interim/sam_embeddings`, so changing a threshold and rerunning with
+`--force` is quick. EMPS images keep their existing particle outlines; a core is
+proposed only where one is visible, so most of them come out as `not_core_shell`.
+
+### Agent labelling with human quality control
+
+```bash
+python training/agent_labels.py sheets   # numbered sheets for the reviewing agent
+python training/agent_labels.py apply    # its decisions -> result_agent.json + random human sample
+npm run training:review -- --package data/annotations/label_studio_core_shell_v3_qc
+python training/agent_labels.py report   # agreement between the person and the agent
+```
+
+The random sample is kept out of `result_agent.json` until a person reviews it, and every
+image records `reviewed_by` (`agent` or `human`) and `material` (`au_sio2` or `unknown`).
+
+### Splitting by material, instance balancing, and K-fold CV
+
+```bash
+# Balanced whole-article splits by Au_core instance count
+python training/prepare_yolo_seg.py --coco COCO.json \
+  --split-by-layer --balance-by-instances \
+  --train-only-layers real_near,real_near_emps,real_near_stars
+
+# Article-level 5-fold cross-validation (fold 0..4)
+python training/prepare_yolo_seg.py --coco COCO.json \
+  --split-by-layer --balance-by-instances --folds 5 --fold 0 \
+  --train-only-layers real_near,real_near_emps,real_near_stars
+```
+
+Whole articles are split inside each `dataset_layer`, so Au@SiO2 is always validated and
+tested. Layers listed as train-only never reach val or test.
+
+### YOLO-assisted proposals, live review tools, and blind manual test mode
+
+```bash
+# Batch pre-labeling of new Au@SiO2 packages with trained YOLO-seg + clean_instance_mask
+python training/propose_masks_yolo.py \
+  --package data/annotations/label_studio_new_batch \
+  --out data/annotations/label_studio_new_batch_yolo \
+  --model data/models/best.pt
+
+# Live assisted review web app (zoom/pan, vertex edit, scale bar calibration 'C', clean 'K', YOLO 'Y', SAM 'M')
+python training/review_proposals.py \
+  --package data/annotations/label_studio_new_batch_yolo \
+  --yolo-weights data/models/best.pt \
+  --sam-weights data/models/sam_vit_b_01ec64.pth
+
+# Pure manual mode (hides proposals and tags annotations as manual_from_scratch for unbiased external test)
+python training/review_proposals.py --package data/annotations/external_test_pkg --blind
+```
+
+### AI / Hybrid backends in Corpus CLI & calibrated nm validation
+
+```bash
+# Run Corpus CLI with YOLO-seg + clean_instance_mask (always flags review_required=true)
+python measurement_modes.py --image sample.png --scale 50 --shape-preset spheres --mode both \
+  --backend ai --model data/models/best.pt
+
+# Run calibrated nm-scale validation (D_core, D_total, t_shell, Bland-Altman, per-image bias)
+python training/evaluate_metrology_validation.py \
+  --reference-coco data/annotations/external_test_coco.json \
+  --backend ai --model data/models/best.pt \
+  --out reports/validation_au_sio2_ai
+```

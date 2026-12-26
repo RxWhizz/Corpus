@@ -73,7 +73,13 @@ from corpus.review import (
     draw_review_labels,
     draw_review_markers,
 )
-from corpus.segmentation import particle_binary, sio2_mask, watershed_split_contours
+from corpus.segmentation import (
+    DEFAULT_OPENING_FRACTION,
+    get_backend,
+    particle_binary,
+    sio2_mask,
+    watershed_split_contours,
+)
 
 AU_CLASS = "Au_decorations"
 SIO2_CLASS = "SiO2_carrier"
@@ -85,7 +91,7 @@ __all__ = [
     # preset orchestration, still implemented here
     "main", "parse_args", "fail",
     "detect_au_contours", "detect_sio2_watershed", "detect_sio2_generic",
-    "anchored_pellet_outer", "run_spheres", "run_pellets", "run_generic", "run_decorated",
+    "anchored_pellet_outer", "run_spheres", "run_pellets", "run_generic", "run_decorated", "run_ai_segmentation",
     # constants
     "AU_CLASS", "SIO2_CLASS", "SEGMENTATION_BACKEND",
     "OUTPUT_IMAGE", "DIAMETERS_TXT", "MEASUREMENTS_JSON",
@@ -159,6 +165,16 @@ def parse_args():
     parser.add_argument("--sio2-min-radius", type=float, default=20)
     parser.add_argument("--sio2-max-radius", type=float, default=500)
     parser.add_argument("--histogram-bin-width", type=float, default=5)
+    parser.add_argument("--backend", choices=["classical", "ai", "hybrid"], default="classical")
+    parser.add_argument("--model", default="")
+    parser.add_argument("--ai-confidence", type=float, default=0.25)
+    parser.add_argument("--cleanup-opening-fraction", type=float, default=DEFAULT_OPENING_FRACTION)
+    parser.add_argument("--no-mask-cleanup", action="store_true")
+    parser.add_argument(
+        "--no-auto-image-size",
+        action="store_true",
+        help="Always run the AI model at full size, even when large particles would be cropped.",
+    )
     return parser.parse_args()
 
 
@@ -439,6 +455,137 @@ def run_decorated(image, mode, au_min_px, au_max_px, sio2_min_px, sio2_max_px, n
     return objects, decorations + carriers
 
 
+def run_ai_segmentation(
+    image,
+    mode,
+    shape_preset,
+    au_min_px,
+    au_max_px,
+    sio2_min_px,
+    sio2_max_px,
+    nm_per_px,
+    overlay,
+    ignored_regions,
+    exclude_edges,
+    filter_settings=None,
+    backend_name="ai",
+    model_path="",
+    ai_confidence=0.25,
+    apply_cleanup=True,
+    opening_fraction=DEFAULT_OPENING_FRACTION,
+    backend=None,
+    auto_imgsz=False,
+):
+    """Run AI or hybrid instance segmentation through the Corpus measurement contract."""
+    filter_settings = filter_settings or {}
+    if backend is None:
+        backend = get_backend(
+            backend_name,
+            model_path=model_path,
+            confidence_threshold=ai_confidence,
+            apply_cleanup=apply_cleanup,
+            opening_fraction=opening_fraction,
+            auto_imgsz=auto_imgsz,
+        )
+    result = backend.predict(image)
+
+    inner_contours = []
+    outer_contours = []
+    classes = result.classes or ["particle"] * len(result.contours)
+    for contour, label in zip(result.contours, classes, strict=True):
+        if label == "Au_core":
+            inner_contours.append(contour)
+        elif label == "SiO2_outer":
+            outer_contours.append(contour)
+        else:
+            if mode == "sio2":
+                outer_contours.append(contour)
+            else:
+                inner_contours.append(contour)
+
+    inner = (
+        contour_measurements(
+            inner_contours,
+            AU_CLASS,
+            au_min_px,
+            au_max_px,
+            nm_per_px,
+            INNER_COLOR,
+            overlay,
+            ignored_regions,
+            exclude_edges,
+            measurement_flags=["ai_proposal"],
+            separation_method=result.method,
+            filter_settings=filter_settings,
+            image_shape=image.shape,
+            backend=result.backend,
+        )
+        if mode in ("au", "both") and inner_contours
+        else []
+    )
+    outer = (
+        contour_measurements(
+            outer_contours,
+            SIO2_CLASS,
+            sio2_min_px,
+            sio2_max_px,
+            nm_per_px,
+            OUTER_COLOR,
+            overlay,
+            ignored_regions,
+            exclude_edges,
+            measurement_flags=["ai_proposal"],
+            separation_method=result.method,
+            filter_settings=filter_settings,
+            image_shape=image.shape,
+            backend=result.backend,
+        )
+        if mode in ("sio2", "both") and outer_contours
+        else []
+    )
+
+    objects = []
+    used_inner = set()
+    index = 1
+    for outer_measurement in outer:
+        match, _ = nearest_measurement(
+            (outer_measurement["center_x"], outer_measurement["center_y"]),
+            [row for row in inner if id(row) not in used_inner],
+            max(outer_measurement["radius_px"] * 0.9, 10),
+        )
+        if match:
+            used_inner.add(id(match))
+        row = object_row(index, shape_preset, match, outer_measurement, extra_flags=["ai_proposal"])
+        if result.review_required:
+            row["review_status"] = "needs_review"
+        row["separation_method"] = result.method
+        row["backend"] = result.backend
+        objects.append(row)
+        index += 1
+
+    if mode == "au":
+        for inner_measurement in inner:
+            row = object_row(index, shape_preset, inner_measurement, None, extra_flags=["ai_proposal"])
+            if result.review_required:
+                row["review_status"] = "needs_review"
+            row["separation_method"] = result.method
+            row["backend"] = result.backend
+            objects.append(row)
+            index += 1
+    elif mode == "both":
+        for inner_measurement in inner:
+            if id(inner_measurement) not in used_inner:
+                row = object_row(index, shape_preset, inner_measurement, None, extra_flags=["ai_proposal"])
+                if result.review_required:
+                    row["review_status"] = "needs_review"
+                row["separation_method"] = result.method
+                row["backend"] = result.backend
+                objects.append(row)
+                index += 1
+
+    return objects, inner + outer, result
+
+
 def main():
     args = parse_args()
     image_path = Path(args.image)
@@ -466,7 +613,39 @@ def main():
     sio2_min_px = args.sio2_min_radius / nm_per_px
     sio2_max_px = args.sio2_max_radius / nm_per_px
 
-    if args.shape_preset == "spheres":
+    active_backend = SEGMENTATION_BACKEND
+    review_required = False
+    model_version = ""
+    backend_metadata = {}
+    separation_method = "watershed" if watershed_enabled else "contour/hough"
+
+    if args.backend in ("ai", "hybrid"):
+        objects, class_measurements, seg_result = run_ai_segmentation(
+            image,
+            args.mode,
+            args.shape_preset,
+            au_min_px,
+            au_max_px,
+            sio2_min_px,
+            sio2_max_px,
+            nm_per_px,
+            overlay,
+            ignored_regions,
+            exclude_edges,
+            filter_settings=filter_settings,
+            backend_name=args.backend,
+            model_path=args.model,
+            ai_confidence=args.ai_confidence,
+            apply_cleanup=not args.no_mask_cleanup,
+            opening_fraction=args.cleanup_opening_fraction,
+            auto_imgsz=not args.no_auto_image_size,
+        )
+        active_backend = seg_result.backend
+        review_required = seg_result.review_required
+        model_version = seg_result.model_version
+        backend_metadata = seg_result.metadata
+        separation_method = seg_result.method
+    elif args.shape_preset == "spheres":
         objects, class_measurements = run_spheres(image, args.mode, au_min_px, au_max_px, sio2_min_px, sio2_max_px, nm_per_px, overlay, ignored_regions, exclude_edges, watershed_enabled, args.watershed_min_distance_factor, filter_settings)
     elif args.shape_preset == "pellets":
         objects, class_measurements = run_pellets(image, args.mode, au_min_px, au_max_px, sio2_min_px, sio2_max_px, nm_per_px, overlay, ignored_regions, exclude_edges, watershed_enabled, args.watershed_min_distance_factor, filter_settings)
@@ -481,43 +660,56 @@ def main():
         draw_review_labels(overlay, objects)
 
     cv2.imwrite(OUTPUT_IMAGE, overlay)
-    fingerprint = run_fingerprint(
-        image_path,
-        {
-            "mode": args.mode,
-            "shape_preset": args.shape_preset,
-            "scale_nm": args.scale,
-            "manual_scale_px": args.manual_scale_px,
-            "manual_scale_line": args.manual_scale_line,
-            "exclude_edges": exclude_edges,
-            "watershed": watershed_enabled,
-            "watershed_min_distance_factor": args.watershed_min_distance_factor,
-            "au_min_radius": args.au_min_radius,
-            "au_max_radius": args.au_max_radius,
-            "sio2_min_radius": args.sio2_min_radius,
-            "sio2_max_radius": args.sio2_max_radius,
-            **filter_settings,
-        },
-        CORPUS_VERSION,
-    )
+    fingerprint_settings = {
+        "mode": args.mode,
+        "shape_preset": args.shape_preset,
+        "scale_nm": args.scale,
+        "manual_scale_px": args.manual_scale_px,
+        "manual_scale_line": args.manual_scale_line,
+        "exclude_edges": exclude_edges,
+        "watershed": watershed_enabled,
+        "watershed_min_distance_factor": args.watershed_min_distance_factor,
+        "au_min_radius": args.au_min_radius,
+        "au_max_radius": args.au_max_radius,
+        "sio2_min_radius": args.sio2_min_radius,
+        "sio2_max_radius": args.sio2_max_radius,
+        "backend": active_backend,
+        "model": model_version or args.model,
+        "ai_confidence": args.ai_confidence,
+        "mask_cleanup": not args.no_mask_cleanup,
+        "cleanup_opening_fraction": args.cleanup_opening_fraction,
+        **filter_settings,
+    }
+    if args.backend in ("ai", "hybrid"):
+        fingerprint_settings["auto_image_size"] = not args.no_auto_image_size
+    fingerprint = run_fingerprint(image_path, fingerprint_settings, CORPUS_VERSION)
     payload = {
         "ok": True,
         "mode": args.mode,
         "shape_preset": args.shape_preset,
         "exclude_edges": exclude_edges,
         "watershed": watershed_enabled,
-        "separation_method": "watershed" if watershed_enabled else "contour/hough",
+        "separation_method": separation_method,
         "analysis_settings": {
             "ui_mode": args.ui_mode,
             "measurement_mode": args.mode,
             "shape_preset": args.shape_preset,
             "scale_nm": args.scale,
             "histogram_bin_width": args.histogram_bin_width,
-            "review_view": args.review_view
+            "review_view": args.review_view,
+            "backend": active_backend,
+            "model": args.model,
+            "ai_confidence": args.ai_confidence,
+            "mask_cleanup": not args.no_mask_cleanup,
+            "cleanup_opening_fraction": args.cleanup_opening_fraction,
+            "auto_image_size": not args.no_auto_image_size,
         },
         "filter_settings": filter_settings,
         "corpus_version": CORPUS_VERSION,
-        "segmentation_backend": SEGMENTATION_BACKEND,
+        "segmentation_backend": active_backend,
+        "review_required": review_required,
+        "model_version": model_version,
+        "backend_metadata": backend_metadata,
         "run_fingerprint": fingerprint,
         "processed_image_path": os.path.abspath(OUTPUT_IMAGE),
         "measurements_path": os.path.abspath(MEASUREMENTS_JSON),

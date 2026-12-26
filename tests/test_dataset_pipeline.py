@@ -176,6 +176,12 @@ class TestProvenanceAudit:
         assert audit_dataset(root)["provenance"]["partial_annotation_review"] == 1
 
 
+@pytest.fixture(scope="module")
+def export():
+    with tempfile.TemporaryDirectory() as workdir:
+        yield TestCocoToYoloExport.generate_and_export(workdir)
+
+
 class TestCocoToYoloExport:
     """Runs the real export scripts; COCO in, YOLO out, twice."""
 
@@ -203,12 +209,6 @@ class TestCocoToYoloExport:
             assert result.returncode == 0, result.stdout + result.stderr
             exports.append(out)
         return coco_path, exports
-
-    @classmethod
-    @pytest.fixture(scope="class")
-    def export(cls):
-        with tempfile.TemporaryDirectory() as workdir:
-            yield cls.generate_and_export(workdir)
 
     def test_coco_is_the_master_format(self, export):
         coco_path, _ = export

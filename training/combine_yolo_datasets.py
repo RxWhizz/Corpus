@@ -4,7 +4,7 @@ import json
 import shutil
 from pathlib import Path
 
-from common_training import file_sha256, write_manifest
+from common_training import file_sha256, portable_path, write_manifest
 
 SPLITS = ("train", "val", "test")
 
@@ -90,8 +90,8 @@ def combine_yolo_datasets(dataset_dirs, output_dir, clean=False):
             if split not in SPLITS:
                 warnings.append(f"Skipped {row.get('image_id', '<unknown>')}: invalid split {split!r}.")
                 continue
-            image_path = Path(row.get("image_path", ""))
-            label_path = Path(row.get("label_path", ""))
+            image_path = portable_path(row.get("image_path", ""))
+            label_path = portable_path(row.get("label_path", ""))
             if not image_path.exists() or not label_path.exists():
                 warnings.append(f"Skipped {row.get('image_id', '<unknown>')}: missing image or label file.")
                 continue

@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><title>Corpus · revisar propuestas</title>
+<style>
+*{box-sizing:border-box}body{margin:0;height:100vh;display:grid;grid-template:auto 1fr/1fr 310px;font:14px system-ui,sans-serif;background:#16181c;color:#e8eaed}
+header{grid-column:1/3;display:flex;gap:14px;align-items:center;padding:10px 16px;background:#1f2228}
+header b{font-size:15px}#bar{flex:1;height:6px;background:#343841;border-radius:3px}#fill{height:100%;width:0;background:#4caf7a;border-radius:3px}
+.pill{padding:2px 8px;border-radius:999px;font-size:12px;background:#2c3038;color:#cfd4dc}.pill.blind{background:#7c2d12;color:#ffedd5}.pill.scale{background:#1e3a5f;color:#dbeafe}
+#stage{position:relative;overflow:hidden;padding:12px;min-height:0;user-select:none}svg{width:100%;height:100%;display:block;touch-action:none}
+aside{padding:14px;background:#1f2228;overflow:auto;display:flex;flex-direction:column;gap:7px}
+button{font:inherit;text-align:left;color:inherit;background:#2c3038;border:1px solid #3d424c;border-radius:6px;padding:7px 10px;cursor:pointer}
+button:hover{background:#373c46}button.main{background:#2b6e4a;border-color:#3d8d62}button.on{outline:2px solid #ffd54f}button:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;gap:6px;align-items:center}.row button{flex:1;text-align:center}
+input[type="number"],input[type="range"]{font:inherit;background:#16181c;color:#e8eaed;border:1px solid #3d424c;border-radius:6px;padding:5px 7px}
+kbd{float:right;opacity:.7;font:12px ui-monospace,monospace}.dim{color:#a3a9b4;font-size:12.5px;line-height:1.45}hr{width:100%;border:0;border-top:1px solid #3d424c;margin:2px 0}
+polygon{vector-effect:non-scaling-stroke;stroke-width:2;cursor:pointer}.Au_core{stroke:#ff5a52;fill:#ff5a52;fill-opacity:var(--op,.16)}.SiO2_outer{stroke:#19c3d8;fill:#19c3d8;fill-opacity:var(--op,.10)}
+.sel{stroke-width:3.5;stroke-dasharray:6 3}circle{fill:#fff;stroke:#000;vector-effect:non-scaling-stroke;cursor:move}polyline,line.scaleLine{fill:none;stroke:#ffd54f;stroke-width:2.2;vector-effect:non-scaling-stroke}
+#msg{min-height:20px;color:#ffd54f;font-size:13px}
+</style>
+<header><b id="pos"></b><span id="modeBadge" class="pill" style="display:none"></span><span id="scaleBadge" class="pill scale">Sin escala</span><div id="bar"><div id="fill"></div></div><span id="done"></span></header>
+<div id="stage"><svg id="svg"></svg></div>
+<aside>
+<div id="info" class="dim"></div><div id="msg" role="status"></div>
+<button class="main" data-k="a">Aprobar y seguir<kbd>A</kbd></button>
+<button data-k="n">No es núcleo-cáscara<kbd>N</kbd></button>
+<button data-k="d">Decorada u otra<kbd>D</kbd></button>
+<button data-k="s">Dejar para después<kbd>S</kbd></button><hr>
+<button data-k="1" id="b1">Dibujar núcleo<kbd>1</kbd></button>
+<button data-k="2" id="b2">Dibujar borde de sílice<kbd>2</kbd></button>
+<button data-k="k" id="bClean">Limpiar selección<kbd>K</kbd></button>
+<button data-k="Delete">Borrar selección<kbd>Supr</kbd></button>
+<button data-k="z">Deshacer<kbd>Z</kbd></button><hr>
+<div id="assistBox">
+<button data-k="y" id="bYolo" style="display:none">Proponer con YOLO v10<kbd>Y</kbd></button>
+<button data-k="m" id="bSam" style="display:none">SAM por caja/clic<kbd>M</kbd></button>
+</div>
+<div class="row">
+<input type="number" id="scaleNm" min="0.1" step="any" value="50" style="width:82px" title="Longitud de la barra de escala en nm">
+<button data-k="c" id="bScale">Calibrar escala (nm)<kbd>C</kbd></button>
+</div>
+<div class="row">
+<button data-k="h" id="bHide">Ocultar<kbd>H</kbd></button>
+<button data-k="0">Zoom 100%<kbd>0</kbd></button>
+</div>
+<label class="dim" style="display:flex;justify-content:space-between;align-items:center">Opacidad relleno <input type="range" id="opacitySlider" min="0" max="60" value="16" style="width:140px"></label><hr>
+<div class="row">
+<button data-k="ArrowLeft">← Ant.</button><button data-k="ArrowRight">Sig. →</button>
+</div>
+<button data-k="u">Próxima sin revisar<kbd>U</kbd></button>
+<p class="dim">Rueda: zoom · Espacio+arrastrar o botón central: mover · Clic en arista seleccionada: insertar vértice · Shift+clic o clic derecho en vértice: borrarlo. Enter o clic inicial cierra el dibujo; Esc descarta.<br><br><span style="color:#ff5a52">Rojo</span>: núcleo de Au. <span style="color:#19c3d8">Azul</span>: borde externo de SiO₂.</p>
+</aside>
+<script>
+const $=id=>document.getElementById(id),svg=$('svg'),NS='http://www.w3.org/2000/svg';
+let T=[],i=0,W=1,H=1,sel=-1,mode=null,draft=[],undo=[],drag=null,busy=false,ready=false,pend=null,pre,warned='';
+let cfg={blind:false,yolo_enabled:false,sam_enabled:false};
+let view={x:0,y:0,w:1,h:1},pan=null,spaceDown=false,hideOverlays=false,scalePts=[],samClass='Au_core',samBox=null;
+const el=(n,a)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);return e};
+const px=p=>[p[0]*W/100,p[1]*H/100],str=ps=>ps.map(p=>px(p).join()).join(' ');
+const say=m=>$('msg').textContent=m;
+const count=t=>{const c=t.polygons.filter(p=>p.label=='Au_core').length;return[c,t.polygons.length-c]};
+const snap=()=>{undo.push(JSON.stringify(T[i].polygons));T[i].dirty=true;warned=''};
+function resetView(){view={x:0,y:0,w:W,h:H}}
+// A shape in progress is never dropped silently: every way of leaving it closes it first.
+function closeDraft(){if((mode=='Au_core'||mode=='SiO2_outer')&&draft.length){if(draft.length<3){say('El dibujo necesita al menos 3 puntos. Sigue marcando o pulsa Esc para descartarlo.');return false}
+ snap();T[i].polygons.push({label:mode,points:draft})}mode=null;draft=[];scalePts=[];return true}
+function insertVertexOnEdge(polyIdx,q){const pts=T[i].polygons[polyIdx].points;let best=-1,bestD=1e9;
+ const[qx,qy]=px(q);for(let k=0;k<pts.length;k++){const[ax,ay]=px(pts[k]),[bx,by]=px(pts[(k+1)%pts.length]);
+  const dx=bx-ax,dy=by-ay,l2=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((qx-ax)*dx+(qy-ay)*dy)/l2));
+  const d=Math.hypot(qx-(ax+t*dx),qy-(ay+t*dy));if(d<bestD){bestD=d;best=k+1}}
+ const tol=Math.max(6,8*(view.w/W));if(best>=0&&bestD<=tol){snap();pts.splice(best,0,q);return true}return false}
+function deleteVertex(polyIdx,vIdx){const pts=T[i].polygons[polyIdx].points;if(pts.length<=3){say('Un polígono necesita al menos 3 puntos.');return false}
+ snap();pts.splice(vIdx,1);return true}
+function draw(){const t=T[i];if(!t)return;svg.setAttribute('viewBox',`${view.x} ${view.y} ${view.w} ${view.h}`);
+ svg.replaceChildren(el('image',{href:'/images/'+t.file,width:W,height:H}));
+ const r=svg.getScreenCTM()?5/svg.getScreenCTM().a:4*(view.w/W);
+ if(!hideOverlays){
+  const order=t.polygons.map((p,k)=>k).sort((a,b)=>(t.polygons[a].label=='Au_core')-(t.polygons[b].label=='Au_core'));
+  for(const k of order){const p=t.polygons[k],e=el('polygon',{points:str(p.points),class:p.label+(k==sel?' sel':'')});
+   e.onpointerdown=v=>{if(spaceDown||v.button===1||mode)return;v.stopPropagation();if(k==sel&&insertVertexOnEdge(k,at(v))){draw();return}sel=k;draw()};
+   svg.append(e)}
+  if(sel>=0&&!mode)t.polygons[sel].points.forEach((q,k)=>{const[x,y]=px(q),c=el('circle',{cx:x,cy:y,r});
+   c.onpointerdown=v=>{v.stopPropagation();if(v.shiftKey||v.button===2){if(deleteVertex(sel,k))draw();return}snap();drag=k};
+   c.oncontextmenu=v=>{v.preventDefault();v.stopPropagation();if(deleteVertex(sel,k))draw()};
+   svg.append(c)});
+ }
+ if(t.scale&&t.scale.line&&t.scale.line.length===4&&t.scale.scale_px>0){
+  const[x1,y1,x2,y2]=t.scale.line;svg.append(el('line',{x1,y1,x2,y2,class:'scaleLine'}))}
+ if(mode=='scale'&&scalePts.length){
+  for(const q of scalePts){const[x,y]=px(q);svg.append(el('circle',{cx:x,cy:y,r:r*.8}))}
+  if(scalePts.length===2){const[a,b]=[px(scalePts[0]),px(scalePts[1])];svg.append(el('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],class:'scaleLine'}))}
+ }
+ if(mode=='Au_core'||mode=='SiO2_outer'){svg.append(el('polyline',{points:str(draft)}));for(const q of draft){const[x,y]=px(q);svg.append(el('circle',{cx:x,cy:y,r:r*.7}))}}
+ if(samBox){const[a,b]=[px(samBox[0]),px(samBox[1])];svg.append(el('rect',{x:Math.min(a[0],b[0]),y:Math.min(a[1],b[1]),width:Math.abs(b[0]-a[0]),height:Math.abs(b[1]-a[1]),fill:'none',stroke:'#ffd54f','stroke-width':2,'stroke-dasharray':'6 3','vector-effect':'non-scaling-stroke'}))}
+ const done=T.filter(x=>x.reviewed).length,c=t.polygons.filter(p=>p.label=='Au_core').length,o=t.polygons.length-c;
+ $('pos').textContent=`${i+1} / ${T.length}`;$('done').textContent=`${done} revisadas`;$('fill').style.width=100*done/T.length+'%';
+ $('info').textContent=`${t.reviewed?'Ya revisada ('+t.choice+')':'Propuesta: '+t.choice} · ${c} núcleos, ${o} bordes · ${t.source}`;
+ $('scaleBadge').textContent=t.scale&&t.scale.nm_per_px?`${Number(t.scale.nm_per_px).toPrecision(4)} nm/px (${t.scale.scale_nm} nm)`:'Sin escala';
+ $('b1').classList.toggle('on',mode=='Au_core');$('b2').classList.toggle('on',mode=='SiO2_outer');
+ $('bScale').classList.toggle('on',mode=='scale');$('bSam').classList.toggle('on',mode=='sam');$('bHide').classList.toggle('on',hideOverlays)}
+function go(n){if(n<0||n>=T.length)return;i=n;sel=-1;mode=null;draft=[];scalePts=[];undo=[];ready=false;const m=new Image();m.onload=()=>{if(T[i].file!=m.dataset.f)return;W=m.naturalWidth;H=m.naturalHeight;resetView();ready=true;draw();const q=pend;pend=null;if(q)key(q);if(T[i+1])(pre=new Image()).src='/images/'+T[i+1].file};m.dataset.f=T[i].file;m.src='/images/'+T[i].file}
+const pending=()=>{for(let k=1;k<=T.length;k++){const n=(i+k)%T.length;if(!T[n].reviewed)return n}return i};
+function next(){const n=pending();if(T[n].reviewed){say($('msg').textContent+' Todas revisadas.');draw()}else go(n)}
+async function save(choice,stay){if(busy||!ready||!closeDraft())return false;draw();const t=T[i],[c,o]=count(t);
+ if(choice=='core_shell_candidate'&&(!c||c==t.polygons.length)){say('Para aprobar hace falta al menos un núcleo y un borde de sílice.');return false}
+ if(choice=='core_shell_candidate'&&c!=o&&warned!=t.id){warned=t.id;say(`Hay ${c} núcleos y ${o} bordes. Completa el que falte, o aprueba otra vez para guardarlo así.`);return false}
+ busy=true;try{const r=await fetch('/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:t.id,choice,width:W,height:H,polygons:t.polygons,scale:t.scale||null})});
+ if(!r.ok)throw Error((await r.json()).error||r.status);t.reviewed=true;t.choice=choice;t.dirty=false;say(`Guardada: ${c} núcleos y ${o} bordes.`);if(!stay)next();return true}catch(e){say('No se guardó: '+e.message);return false}finally{busy=false}}
+// Corrections to an image already decided are saved on leaving it.
+async function leave(n){if(!closeDraft())return;const t=T[i];if(t.dirty){if(t.reviewed){if(!await save(t.choice,true))return}else say('Cambios sin guardar en la '+(i+1)+': se guardan al aprobarla.')}go(n)}
+async function cleanSelected(){if(busy||!ready||sel<0)return say('Selecciona primero un contorno para limpiar.');
+ const t=T[i];busy=true;try{const r=await fetch('/clean',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:t.id,width:W,height:H,points:t.polygons[sel].points})});
+  const d=await r.json();if(!r.ok)throw Error(d.error||r.status);snap();t.polygons[sel].points=d.points;say('Contorno limpiado con clean_instance_mask.');draw()}catch(e){say('No se pudo limpiar: '+e.message)}finally{busy=false}}
+async function assistYolo(){if(busy||!ready||!cfg.yolo_enabled)return;
+ const t=T[i];busy=true;say('Ejecutando YOLO-seg…');try{const r=await fetch('/assist/yolo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:t.id})});
+  const d=await r.json();if(!r.ok)throw Error(d.error||r.status);snap();t.polygons=d.polygons;sel=-1;say(`YOLO propuso ${d.polygons.length} contornos${d.imgsz&&d.imgsz<1024?` (imagen reducida a ${d.imgsz} px por partículas grandes)`:``}.`);draw()}catch(e){say('YOLO falló: '+e.message)}finally{busy=false}}
+async function assistSam(req){if(busy||!ready||!cfg.sam_enabled)return;
+ const t=T[i];busy=true;say(`SAM (${samClass})…`);try{const r=await fetch('/assist/sam',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:t.id,label:samClass,...req})});
+  const d=await r.json();if(!r.ok)throw Error(d.error||r.status);snap();t.polygons.push(d.polygon);sel=t.polygons.length-1;say(`SAM agregó ${samClass} (score ${d.score}).`);draw()}catch(e){say('SAM falló: '+e.message)}finally{busy=false}}
+async function saveScaleLine(p1,p2){const t=T[i],[x1,y1]=px(p1),[x2,y2]=px(p2),scalePx=Math.hypot(x2-x1,y2-y1);
+ const nmEl=$('scaleNm'),scaleNm=parseFloat(nmEl&&nmEl.value?nmEl.value:'50');
+ if(!(scalePx>1)||!(scaleNm>0)){say('Marca dos extremos distintos y pon una longitud > 0 nm.');return}
+ busy=true;try{const r=await fetch('/scale',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:t.id,scale_nm:scaleNm,scale_px:scalePx,line:[x1,y1,x2,y2]})});
+  const d=await r.json();if(!r.ok)throw Error(d.error||r.status);t.scale=d.scale;mode=null;scalePts=[];say(`Escala guardada: ${Number(d.scale.nm_per_px).toPrecision(4)} nm/px.`);draw()}catch(e){say('No se guardó la escala: '+e.message)}finally{busy=false}}
+const at=v=>{const p=new DOMPoint(v.clientX,v.clientY).matrixTransform(svg.getScreenCTM().inverse());return[Math.min(100,Math.max(0,100*p.x/W)),Math.min(100,Math.max(0,100*p.y/H))]};
+svg.onpointerdown=v=>{if(spaceDown||v.button===1){pan={cx:v.clientX,cy:v.clientY,vx:view.x,vy:view.y};return}
+ if(mode=='scale'){scalePts.push(at(v));if(scalePts.length===2){saveScaleLine(scalePts[0],scalePts[1])}else{say('Marca el segundo extremo de la barra de escala.');draw()}return}
+ if(mode=='sam'){const q=at(v);samBox=[q,q];draw();return}
+ if(mode=='Au_core'||mode=='SiO2_outer'){const q=at(v),near=draft.length>2&&Math.hypot((q[0]-draft[0][0])*W,(q[1]-draft[0][1])*H)/100*(svg.getScreenCTM().a||1)<10;
+  if(near)closeDraft();else draft.push(q)}else sel=-1;draw()};
+svg.onwheel=v=>{if(!ready)return;v.preventDefault();const f=v.deltaY>0?1.15:1/1.15,nw=Math.min(W,Math.max(W/12,view.w*f)),nh=Math.min(H,Math.max(H/12,view.h*f));
+ const p=new DOMPoint(v.clientX,v.clientY).matrixTransform(svg.getScreenCTM().inverse());
+ const rx=(p.x-view.x)/view.w,ry=(p.y-view.y)/view.h;
+ view.x=Math.max(0,Math.min(W-nw,p.x-rx*nw));view.y=Math.max(0,Math.min(H-nh,p.y-ry*nh));view.w=nw;view.h=nh;draw()};
+window.onpointermove=v=>{if(pan){const s=svg.getScreenCTM()?svg.getScreenCTM().a:1;view.x=Math.max(0,Math.min(W-view.w,pan.vx-(v.clientX-pan.cx)/s));view.y=Math.max(0,Math.min(H-view.h,pan.vy-(v.clientY-pan.cy)/s));draw();return}
+ if(samBox){samBox[1]=at(v);draw();return}
+ if(drag!==null){T[i].polygons[sel].points[drag]=at(v);draw()}};
+window.onpointerup=()=>{if(samBox){const[[x1,y1],[x2,y2]]=samBox;samBox=null;draw();
+  if(Math.hypot((x2-x1)*W,(y2-y1)*H)/100>8){assistSam({box:[x1,y1,x2,y2]})}else{assistSam({point:[x1,y1]})}}
+ drag=null;pan=null};
+function key(k){if(!ready){pend=k;return}const t=T[i];
+ if(k=='a')return save('core_shell_candidate');else if(k=='n')return save('not_core_shell');else if(k=='d')return save('decorated_or_other');
+ else if(k=='s'||k=='ArrowRight')return leave(i+1);else if(k=='ArrowLeft')return leave(i-1);else if(k=='u')return leave(pending());
+ else if(k=='1'||k=='2'){if(!closeDraft())return;say('');samClass=k=='1'?'Au_core':'SiO2_outer';mode=samClass;draft=[];sel=-1;draw()}
+ else if(k=='c'){if(!closeDraft())return;mode='scale';scalePts=[];sel=-1;say('Haz clic en los 2 extremos de la barra de escala.');draw()}
+ else if(k=='k'){return cleanSelected()}
+ else if(k=='y'){return assistYolo()}
+ else if(k=='m'){if(!cfg.sam_enabled||!closeDraft())return;mode=mode=='sam'?null:'sam';say(mode=='sam'?`Modo SAM (${samClass}): haz clic en la partícula. Pulsa 1/2 para cambiar clase.`:'');draw()}
+ else if(k=='h'){hideOverlays=!hideOverlays;draw()}
+ else if(k=='0'){resetView();draw()}
+ else if(k=='Enter'&&(mode=='Au_core'||mode=='SiO2_outer')){closeDraft();draw()}
+ else if(k=='Escape'){mode=null;draft=[];scalePts=[];sel=-1;draw()}
+ else if((k=='Delete'||k=='Backspace')&&sel>=0){snap();t.polygons.splice(sel,1);sel=-1;draw()}
+ else if(k=='z'){if(mode=='Au_core'||mode=='SiO2_outer')draft.pop();else if(undo.length){t.polygons=JSON.parse(undo.pop());sel=-1}draw()}}
+window.onkeydown=v=>{if(v.target&&v.target.tagName=='INPUT')return;if(v.code=='Space'){spaceDown=true;v.preventDefault();return}
+ if(v.ctrlKey||v.metaKey||v.altKey||v.repeat)return;const k=v.key.length==1?v.key.toLowerCase():v.key;if(k=='Enter')v.preventDefault();key(k)};
+window.onkeyup=v=>{if(v.code=='Space')spaceDown=false};
+document.querySelectorAll('button').forEach(b=>b.onclick=()=>{b.blur();key(b.dataset.k)});window.onresize=()=>ready&&draw();
+const opSlider=$('opacitySlider');if(opSlider)opSlider.oninput=()=>{if(svg.style&&svg.style.setProperty)svg.style.setProperty('--op',opSlider.value/100)};
+window.onbeforeunload=e=>{if(draft.length||T.some(t=>t.dirty)){e.preventDefault();return''}};
+Promise.all([
+ fetch('/tasks').then(r=>r.json()),
+ fetch('/config').then(r=>r.ok?r.json():{}).catch(()=>({}))
+]).then(([d,c])=>{
+ if(c&&!Array.isArray(c)&&typeof c=='object'){cfg={...cfg,...c}}
+ if(cfg.blind){const b=$('modeBadge');b.textContent='Manual puro (--blind)';b.className='pill blind';b.style.display=''}
+ if(cfg.yolo_enabled)$('bYolo').style.display='';
+ if(cfg.sam_enabled)$('bSam').style.display='';
+ T=d;const n=T.findIndex(x=>!x.reviewed);go(n<0?0:n);
+});
+</script></html>

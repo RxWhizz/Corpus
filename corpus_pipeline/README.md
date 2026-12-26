@@ -37,7 +37,7 @@ Supported adapters:
 - `data/images.csv`: extracted figure metadata, hashes, captions, and curation state.
 - `data/calibration.csv`: manual `nm_per_px` calibration and metrology context.
 - `data/annotations/coco_master.json`: master annotation scaffold.
-- `data/exports/yolo-seg/`: training export.
+- `data/training/yolo_seg/`: YOLO-seg training export used by audits and Colab packaging.
 - `reports/audit.md`: public-corpus audit summary.
 - `reports/scraper_audit.md`: source acceptance/rejection and extraction summary.
 - `reports/metadata_audit.md`: metadata completeness and publication-readiness summary.
