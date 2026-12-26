@@ -73,6 +73,22 @@ const browseAiModelButton = document.getElementById('browseAiModelButton');
 const aiConfidenceInput = document.getElementById('aiConfidence');
 const applyMaskCleanup = document.getElementById('applyMaskCleanup');
 const autoImageSize = document.getElementById('autoImageSize');
+// Size and shape limits. Those the user has not edited come from the preset, which is
+// tuned for the classical method, so the backend does not apply them to AI proposals.
+const limitInputs = {
+    au_min_radius: document.getElementById('auMinRadius'),
+    au_max_radius: document.getElementById('auMaxRadius'),
+    sio2_min_radius: document.getElementById('sio2MinRadius'),
+    sio2_max_radius: document.getElementById('sio2MaxRadius'),
+    min_circularity: document.getElementById('minCircularity'),
+    max_circularity: document.getElementById('maxCircularity'),
+    min_elongation: document.getElementById('minElongation'),
+    max_elongation: document.getElementById('maxElongation')
+};
+const editedLimits = new Set();
+for (const [name, input] of Object.entries(limitInputs)) {
+    input.addEventListener('input', () => editedLimits.add(name));
+}
 const cleanupOpeningFractionInput = document.getElementById('cleanupOpeningFraction');
 const processButton = document.getElementById('processButton');
 const recommendedSettingsButton = document.getElementById('recommendedSettingsButton');
@@ -671,6 +687,7 @@ function applyRecommendedSettings(forceMode = true) {
     maxCircularity.value = preset.maxCircularity;
     minElongation.value = preset.minElongation;
     maxElongation.value = preset.maxElongation;
+    editedLimits.clear();
     contrastStrategy.value = preset.contrastStrategy;
     manualThresholdMin.value = 0;
     manualThresholdMax.value = 120;
@@ -1498,7 +1515,8 @@ processButton.addEventListener('click', () => {
             aiConfidence: aiConfidenceInput ? parseNumberWithDefault(aiConfidenceInput, 0.25) : 0.25,
             cleanupOpeningFraction: cleanupOpeningFractionInput ? parseNumberWithDefault(cleanupOpeningFractionInput, 0.2) : 0.2,
             applyMaskCleanup: applyMaskCleanup ? applyMaskCleanup.checked : true,
-            autoImageSize: autoImageSize ? autoImageSize.checked : true
+            autoImageSize: autoImageSize ? autoImageSize.checked : true,
+            presetLimits: Object.keys(limitInputs).filter((name) => !editedLimits.has(name))
         });
     } catch (error) {
         alert(error.message);

@@ -6,6 +6,15 @@ All notable changes to Corpus are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **AI proposals are no longer discarded by the preset limits.** The size and
+  shape limits filled in for each sample type are tuned for the classical method
+  and removed correct proposals without notice. With `ai`, and with `hybrid`
+  when the model answers, only the limits changed by the user apply now.
+  Proposals with an unusual shape are kept and flagged `irregular_shape`.
+  `measurements.json` lists the limits left out in `limits_not_applied`.
+
 ### Still open before tagging v1.0.0
 
 - Capture the three README screenshots (see `docs/screenshots.md`).

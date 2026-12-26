@@ -181,7 +181,8 @@ ipcMain.on('process-image', async (event, {
   aiConfidence,
   cleanupOpeningFraction,
   applyMaskCleanup,
-  autoImageSize
+  autoImageSize,
+  presetLimits
 }) => {
   const effectiveMode = mode || 'au';
   const effectiveAuMin = auMinRadius || minRadius || 1;
@@ -229,6 +230,9 @@ ipcMain.on('process-image', async (event, {
     }
     if (autoImageSize === false) {
       args.push('--no-auto-image-size');
+    }
+    if (Array.isArray(presetLimits) && presetLimits.length) {
+      args.push('--preset-limits', presetLimits.join(','));
     }
   }
   if (manualScaleLine) {

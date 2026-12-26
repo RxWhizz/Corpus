@@ -69,8 +69,12 @@ def flat_measurement(class_name, center_x, center_y, major_px, minor_px, area_px
 def contour_measurements(contours, class_name, min_radius_px, max_radius_px, nm_per_px, color,
                          overlay, ignored_regions, exclude_edges, measurement_flags=None,
                          separation_method="contour", filter_settings=None, image_shape=None,
-                         backend="classical"):
-    """Measure every contour that survives the size, shape and region filters."""
+                         backend="classical", keep_irregular=False):
+    """Measure every contour that survives the size, shape and region filters.
+
+    ``keep_irregular`` is for contours proposed by a trained model: one that is
+    neither round nor elongated is kept and flagged instead of being dropped.
+    """
     measurements = []
     min_area = math.pi * min_radius_px**2
     max_area = math.pi * max_radius_px**2 * MAX_AREA_TOLERANCE
@@ -113,8 +117,11 @@ def contour_measurements(contours, class_name, min_radius_px, max_radius_px, nm_
         if not (min_elongation <= shape_aspect <= max_elongation):
             continue
         shape = classify_shape(shape_circularity, shape_aspect)
-        if shape is None:
-            continue
+        irregular = shape is None
+        if irregular:
+            if not keep_irregular:
+                continue
+            shape = "elongated" if shape_aspect >= 1.8 else "round"
         if not (min_radius_px <= radius_px <= max_radius_px):
             continue
         if not (min_area * MIN_AREA_TOLERANCE <= area <= max_area):
@@ -125,6 +132,8 @@ def contour_measurements(contours, class_name, min_radius_px, max_radius_px, nm_
             flags.append("low_split_confidence")
         if edge:
             flags.append("edge")
+        if irregular:
+            flags.append("irregular_shape")
 
         draw_detection(overlay, contour, rect, shape, color)
         measurements.append(flat_measurement(
