@@ -13,7 +13,7 @@ All notable changes to Corpus are documented here. The format follows
 - Replace the placeholder maintainer email in `package.json` before publishing
   `.deb`/`.rpm` packages (see `AUTHORS.md`).
 
-## [1.1.2] - unreleased
+## [1.1.2] - 2026-12-26
 
 ### Fixed
 
