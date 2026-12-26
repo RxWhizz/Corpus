@@ -6,8 +6,9 @@ const { _electron: electron } = require('playwright');
 const repoRoot = path.resolve(__dirname, '..', '..');
 const qaDir = path.join(repoRoot, 'reports', 'gui_qa');
 const imagePath = path.join(repoRoot, 'Examples', 'demo_dataset', 'images', 'demo_001_core_shell_spheres.png');
-const measurementsPath = path.join(repoRoot, 'measurements.json');
-const processedImagePath = path.join(repoRoot, 'processed_image.jpg');
+const artifactNames = ['measurements.json', 'processed_image.jpg', 'diameters.txt'];
+// Set CORPUS_APP to a packaged executable to test it instead of the clone.
+const packagedApp = process.env.CORPUS_APP ? path.resolve(process.env.CORPUS_APP) : '';
 
 function assertOk(condition, message) {
   assert.strictEqual(Boolean(condition), true, message);
@@ -33,9 +34,32 @@ function findPython() {
 function cleanQaOutputs() {
   fs.rmSync(qaDir, { recursive: true, force: true });
   fs.mkdirSync(qaDir, { recursive: true });
-  for (const artifact of [measurementsPath, processedImagePath, path.join(repoRoot, 'diameters.txt')]) {
-    fs.rmSync(artifact, { force: true });
+  if (packagedApp) return;
+  for (const name of artifactNames) {
+    fs.rmSync(path.join(repoRoot, name), { force: true });
   }
+}
+
+function launchOptions() {
+  const env = {
+    ...process.env,
+    PYTHON: findPython(),
+    CORPUS_OPEN_DEVTOOLS: '0',
+    CORPUS_QA_SAVE_DIALOG_DIR: qaDir,
+  };
+  if (!packagedApp) {
+    return { executablePath: require('electron'), args: ['.'], cwd: repoRoot, env };
+  }
+  const args = [];
+  if (process.platform === 'linux') {
+    // Keep the results out of the real home folder. The sandbox helper of an
+    // unpacked build is not setuid root, so Chromium would refuse to start.
+    env.HOME = path.join(qaDir, 'home');
+    env.XDG_CONFIG_HOME = path.join(env.HOME, '.config');
+    fs.mkdirSync(env.XDG_CONFIG_HOME, { recursive: true });
+    args.push('--no-sandbox');
+  }
+  return { executablePath: packagedApp, args, cwd: qaDir, env };
 }
 
 async function waitForCanvasReady(page) {
@@ -45,11 +69,17 @@ async function waitForCanvasReady(page) {
   }, null, { timeout: 30000 });
 }
 
+// The preview is shrunk to fit small windows, so image and canvas pixels can differ.
 async function clickImagePointOnScaleCanvas(page, imageX, imageY) {
   const canvasState = await page.evaluate(() => {
     const canvas = document.querySelector('#scaleCanvas');
     const rect = canvas.getBoundingClientRect();
-    return { width: canvas.width, height: canvas.height, rectWidth: rect.width, rectHeight: rect.height };
+    return {
+      width: scalePreviewImage.naturalWidth,
+      height: scalePreviewImage.naturalHeight,
+      rectWidth: rect.width,
+      rectHeight: rect.height,
+    };
   });
   assertOk(canvasState.width > 0 && canvasState.height > 0, 'scale canvas has no drawable size');
   const x = imageX * (canvasState.rectWidth / canvasState.width);
@@ -60,18 +90,8 @@ async function clickImagePointOnScaleCanvas(page, imageX, imageY) {
 async function run() {
   cleanQaOutputs();
 
-  const electronPath = require('electron');
-  const app = await electron.launch({
-    executablePath: electronPath,
-    args: ['.'],
-    cwd: repoRoot,
-    env: {
-      ...process.env,
-      PYTHON: findPython(),
-      CORPUS_OPEN_DEVTOOLS: '0',
-      CORPUS_QA_SAVE_DIALOG_DIR: qaDir,
-    },
-  });
+  const startedAt = Date.now();
+  const app = await electron.launch(launchOptions());
 
   const report = {
     ok: false,
@@ -93,10 +113,16 @@ async function run() {
     report.checks.push('app opened with one window');
 
     await page.locator('#imageInput').setInputFiles(imagePath);
-    await page.selectOption('#uiMode', 'easy');
+    // The settings of the quick start in the README, which hold for small
+    // differences in the scale; the guided presets are borderline for this image.
+    await page.selectOption('#uiMode', 'advanced');
     await page.selectOption('#shapePreset', 'spheres');
     await page.selectOption('#measurementMode', 'both');
     await page.fill('#scale', '100');
+    await page.evaluate(() => { document.querySelector('#auMinRadius').closest('details').open = true; });
+    for (const [id, value] of [['auMinRadius', 5], ['auMaxRadius', 40], ['sio2MinRadius', 30], ['sio2MaxRadius', 90]]) {
+      await page.fill(`#${id}`, String(value));
+    }
     await waitForCanvasReady(page);
     report.checks.push('demo image loaded and scale canvas rendered');
 
@@ -104,7 +130,10 @@ async function run() {
     await clickImagePointOnScaleCanvas(page, 384, 454);
     await clickImagePointOnScaleCanvas(page, 484, 454);
     const manualPx = Number(await page.locator('#manualScalePx').inputValue());
-    assertOk(Math.abs(manualPx - 100) < 1, `manual scale should be near 100 px, got ${manualPx}`);
+    // A click lands on a whole screen pixel, which is more than one image pixel
+    // when the preview is shrunk.
+    const pixelSize = await page.evaluate(() => 1 / scaleCanvasScale);
+    assertOk(Math.abs(manualPx - 100) <= Math.max(1, pixelSize), `manual scale should be near 100 px, got ${manualPx}`);
     report.checks.push(`manual scale line measured ${manualPx.toFixed(2)} px`);
 
     await page.click('#processButton');
@@ -119,14 +148,32 @@ async function run() {
     }, null, { timeout: 60000 });
     report.checks.push('image processed and measurement UI populated');
 
+    const measurementsPath = await page.evaluate(() => currentPayload.measurements_path);
+    const processedImagePath = path.join(path.dirname(measurementsPath), 'processed_image.jpg');
+    const appInfo = await app.evaluate(({ app: electronApp }) => ({
+      packaged: electronApp.isPackaged,
+      folder: electronApp.getAppPath(),
+      documents: electronApp.getPath('documents'),
+    }));
+    assertOk(appInfo.packaged === Boolean(packagedApp), 'the wrong kind of application was tested');
+    const expectedDir = packagedApp ? path.join(appInfo.documents, 'Corpus') : repoRoot;
+    assert.strictEqual(path.dirname(measurementsPath), expectedDir, 'results were saved in the wrong folder');
+    if (packagedApp) {
+      for (const name of artifactNames) {
+        assertOk(!fs.existsSync(path.join(appInfo.folder, name)), `${name} was written in the application folder`);
+      }
+    }
+    report.checks.push(`results saved in ${expectedDir}`);
+
     assertOk(fs.existsSync(measurementsPath), 'measurements.json was not written');
+    assertOk(fs.statSync(measurementsPath).mtimeMs >= startedAt - 2000, 'measurements.json is from an earlier run');
     assertOk(fs.existsSync(processedImagePath), 'processed_image.jpg was not written');
     const payload = JSON.parse(fs.readFileSync(measurementsPath, 'utf8'));
     assertOk(payload.ok, 'measurement payload is not ok');
     assertOk(payload.selected_scale && payload.selected_scale.method === 'manual_line', 'manual scale line was not used');
-    assertOk(Math.abs(payload.nm_per_px - 1) < 0.02, `nm_per_px should be near 1, got ${payload.nm_per_px}`);
-    assertOk(payload.object_summary && payload.object_summary.objects >= 4, 'expected at least 4 measured objects');
-    assertOk(payload.object_summary.paired >= 2, 'expected at least 2 paired objects');
+    assertOk(Math.abs(payload.nm_per_px - 1) < 0.02 * Math.max(1, pixelSize), `nm_per_px should be near 1, got ${payload.nm_per_px}`);
+    assertOk(payload.object_summary && payload.object_summary.objects === 4, 'expected 4 measured objects');
+    assertOk(payload.object_summary.paired === 4, 'expected 4 paired objects');
     assertOk(payload.summary && payload.summary.Au_decorations && payload.summary.SiO2_carrier, 'expected both class summaries');
     report.checks.push(`payload ok with ${payload.object_summary.objects} objects and ${payload.object_summary.paired} pairs`);
 

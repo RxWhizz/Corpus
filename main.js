@@ -20,6 +20,41 @@ const corpusScripts = {
   acceptTriageCandidate: 'accept_triage_candidate.py'
 };
 
+// Installed copies can live in a read-only place (an AppImage, Program Files), so
+// their results go to the user's documents. A clone keeps them in its own folder.
+function resultsDir() {
+  const candidates = [];
+  if (process.env.CORPUS_RESULTS_DIR) {
+    candidates.push(() => path.resolve(process.env.CORPUS_RESULTS_DIR));
+  } else if (app.isPackaged) {
+    candidates.push(() => path.join(app.getPath('documents'), 'Corpus'));
+    candidates.push(() => path.join(app.getPath('userData'), 'results'));
+  } else {
+    return __dirname;
+  }
+  let lastError = null;
+  for (const candidate of candidates) {
+    try {
+      const dir = candidate();
+      fs.mkdirSync(dir, { recursive: true });
+      fs.accessSync(dir, fs.constants.W_OK);
+      return dir;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError;
+}
+
+function appFolderIsWritable() {
+  try {
+    fs.accessSync(__dirname, fs.constants.W_OK);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 function pythonCandidates() {
   const localVenvPaths = [
     path.join(__dirname, '.venv', 'Scripts', 'python.exe'),
@@ -46,7 +81,7 @@ function isRecoverablePythonAlias(stdout, stderr) {
     combined.includes('app execution aliases');
 }
 
-function runPythonRaw(script, args = []) {
+function runPythonRaw(script, args = [], cwd = __dirname) {
   return new Promise((resolve) => {
     const scriptPath = path.isAbsolute(script) ? script : path.join(__dirname, script);
     const candidates = pythonCandidates();
@@ -66,7 +101,7 @@ function runPythonRaw(script, args = []) {
         MKL_NUM_THREADS: '4',
         ...process.env
       };
-      const pythonProcess = spawn(candidate.command, [...candidate.args, scriptPath, ...args], { cwd: __dirname, env });
+      const pythonProcess = spawn(candidate.command, [...candidate.args, scriptPath, ...args], { cwd, env });
       let stdout = '';
       let stderr = '';
       let failedToStart = false;
@@ -100,8 +135,8 @@ function runPythonRaw(script, args = []) {
   });
 }
 
-async function runPython(script, args = []) {
-  const result = await runPythonRaw(script, args);
+async function runPython(script, args = [], cwd = __dirname) {
+  const result = await runPythonRaw(script, args, cwd);
   let payload = null;
   try {
     payload = JSON.parse(result.stdout.trim() || '{}');
@@ -246,7 +281,12 @@ ipcMain.on('process-image', async (event, {
       ].join(',')
     );
   }
-  const result = await runPython('measurement_modes.py', args);
+  let result;
+  try {
+    result = await runPython('measurement_modes.py', args, resultsDir());
+  } catch (error) {
+    result = { ok: false, message: `No se pudo crear la carpeta de resultados: ${error.message}` };
+  }
 
   if (result.ok) {
     event.sender.send('image-processed', {
@@ -266,6 +306,16 @@ ipcMain.on('corpus-command', async (event, { command, args }) => {
       command,
       ok: false,
       message: `Unknown corpus command: ${command}`
+    });
+    return;
+  }
+
+  // The dataset tools keep their data next to the code, so they need a clone.
+  if (!appFolderIsWritable()) {
+    event.sender.send('corpus-result', {
+      command,
+      ok: false,
+      message: 'Las herramientas de dataset no funcionan en esta instalación porque su carpeta es de solo lectura. Instala Corpus desde el código fuente para usarlas.'
     });
     return;
   }

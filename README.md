@@ -95,8 +95,12 @@ Corpus uses the Python in `.venv` when there is one. To use another, set the
 
 Installers for Windows and Linux are on the
 [Releases](https://github.com/RxWhizz/Corpus/releases) page. Version 1.0.0 does not
-include AI segmentation. They also need Python with the packages in
-`requirements.txt`.
+include AI segmentation, and the Linux AppImage cannot measure in versions before
+1.1.2. They also need Python with the packages in `requirements.txt`.
+
+The AppImage needs FUSE 2, which recent distributions do not include. Install it
+(`libfuse2t64` on Ubuntu 24.04 or later, `libfuse2` before), or start the file with
+`--appimage-extract-and-run`. The dataset tools need the source code installation.
 
 **Command line only**
 
@@ -182,6 +186,10 @@ evaluation notes are in Spanish: [model](docs/entrenamiento-v10.md) and
 | `processed_image.jpg` | Image with the detections drawn on it |
 | `diameters.txt` | Plain list of diameters, kept for compatibility |
 
+They are saved in the folder of the source code or, with an installer, in `Corpus`
+inside your documents. Each measurement replaces the previous one, so export or copy the
+results you want to keep. Set `CORPUS_RESULTS_DIR` to use another folder.
+
 Two runs with the same fingerprint give the same measurements with the classical
 method; the test suite checks this end to end. An automatically detected scale is
 always flagged so that you can confirm it by hand.
@@ -263,7 +271,7 @@ If you use Corpus in published work, please cite the version you used and report
 the calibration method, the settings and the share of detections accepted in review.
 
 > Ochoa Balderrama, L. G. (2026). *Corpus: TEM nanoparticle metrology and dataset
-> curation* (Version 1.1.1) [Computer software]. Zenodo.
+> curation* (Version 1.1.2) [Computer software]. Zenodo.
 > https://doi.org/10.5281/zenodo.25651732
 
 ```bibtex
@@ -271,7 +279,7 @@ the calibration method, the settings and the share of detections accepted in rev
   author    = {Ochoa Balderrama, Luis Gerardo},
   title     = {Corpus: {TEM} nanoparticle metrology and dataset curation},
   year      = {2026},
-  version   = {1.1.1},
+  version   = {1.1.2},
   publisher = {Zenodo},
   doi       = {10.5281/zenodo.25651732},
   url       = {https://doi.org/10.5281/zenodo.25651732}
