@@ -6,6 +6,18 @@ All notable changes to Corpus are documented here. The format follows
 
 ## [Unreleased]
 
+### Pending
+
+- Run the pilot validation against expert manual/ImageJ measurements on real
+  TEM images (see `docs/validation/README.md`).
+- Replace the placeholder maintainer email in `package.json` before publishing
+  `.deb`/`.rpm` packages (see `AUTHORS.md`).
+
+## [1.1.1] - unreleased
+
+This version also brings to the installers everything listed under 1.1.0, which was
+published on Zenodo only.
+
 ### Fixed
 
 - **AI proposals are no longer discarded by the preset limits.** The size and
@@ -15,17 +27,12 @@ All notable changes to Corpus are documented here. The format follows
   Proposals with an unusual shape are kept and flagged `irregular_shape`.
   `measurements.json` lists the limits left out in `limits_not_applied`.
 
-### Still open before tagging v1.0.0
+### Changed
 
-- Capture the three README screenshots (see `docs/screenshots.md`).
-- Run the pilot validation against expert manual/ImageJ measurements on real
-  TEM images (Story F2, see `docs/validation/README.md`).
-- Apply the GitHub repository description and topics:
-  `bash scripts/apply_github_metadata.sh`.
-- Replace the placeholder maintainer email in `package.json` before publishing
-  `.deb`/`.rpm` packages (see `AUTHORS.md`).
+- The README is shorter, lists the Zenodo records and uses new images. Installation
+  now asks for Node.js 22.12 or later, which Electron 44 requires.
 
-## [1.1.0] - unreleased
+## [1.1.0] - 2026-12-26
 
 ### Added
 
@@ -43,7 +50,7 @@ All notable changes to Corpus are documented here. The format follows
 - Training no longer rotates or flips images vertically by default; 5-fold
   cross-validation showed no benefit.
 
-## [1.0.0] - unreleased
+## [1.0.0] - 2026-09-06
 
 First release aimed at reproducibility and reviewability rather than new
 measurement features.
@@ -121,6 +128,7 @@ measurement features.
   `low >= high` from the placement draw. Particle size is now clamped to the
   frame, and a genuinely unusable canvas raises a clear message.
 
-[Unreleased]: https://github.com/RxWhizz/Corpus/compare/v1.1.0...HEAD
-[1.1.0]: https://github.com/RxWhizz/Corpus/compare/v1.0.0...v1.1.0
+[Unreleased]: https://github.com/RxWhizz/Corpus/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/RxWhizz/Corpus/releases/tag/v1.1.1
+[1.1.0]: https://doi.org/10.5281/zenodo.25651733
 [1.0.0]: https://github.com/RxWhizz/Corpus/releases/tag/v1.0.0
