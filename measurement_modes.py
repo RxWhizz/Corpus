@@ -89,7 +89,7 @@ SIO2_CLASS = "SiO2_carrier"
 #: `measurement_modes` keeps working through the migration.
 __all__ = [
     # preset orchestration, still implemented here
-    "main", "parse_args", "fail",
+    "main", "cli", "parse_args", "fail",
     "detect_au_contours", "detect_sio2_watershed", "detect_sio2_generic",
     "anchored_pellet_outer", "run_spheres", "run_pellets", "run_generic", "run_decorated", "run_ai_segmentation",
     # constants
@@ -794,8 +794,13 @@ def main():
     print(json.dumps(payload))
 
 
-if __name__ == "__main__":
+def cli():
+    """Run the CLI, reporting Corpus errors as the JSON envelope callers expect."""
     try:
         main()
     except CorpusError as error:
         fail(str(error))
+
+
+if __name__ == "__main__":
+    cli()

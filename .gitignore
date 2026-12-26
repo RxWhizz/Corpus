@@ -30,6 +30,8 @@ Examples/pdfs TEM/
 __pycache__/
 *.pyc
 *.pyo
+*.egg-info/
+build/
 
 # Logs
 *.log
