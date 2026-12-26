@@ -174,6 +174,9 @@ def analyze_batch(images=None, *, input_dir=None, manifest=None, output_dir, for
                 writer.add_failure(image_id, source, item.sample_id, record)
     except (KeyboardInterrupt, AnalysisCancelledError):
         cancelled = True
+        done = len(writer.manifest["images"])
+        for index, item in enumerate(items[done:], start=done + 1):
+            writer.add_skipped(f"image_{index:03d}", item.path.resolve(), item.sample_id, "cancelled")
     skipped = sum(1 for image in writer.manifest["images"] if image["status"] == "skipped_duplicate")
     notes = [f"{skipped} image(s) were skipped because their content is identical to another one."] if skipped else []
     run = writer.finish(cancelled=cancelled, extra_warnings=notes)

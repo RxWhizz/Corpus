@@ -54,8 +54,9 @@ There are files to copy in
 HTTPS. They cannot start this server or read your files. Corpus does not offer a remote server yet.
 An assistant with its own terminal can use the [`corpus` command](cli.md) on the images uploaded to it.
 
-The client steps were checked against their public documentation in December 2026, not by running
-each client. The server itself is tested with the official MCP client over stdio.
+In December 2026 Claude Code was connected to the server as shown. The steps for the other clients
+come from their public documentation and were not tried. The server itself is tested with the
+official MCP client over stdio.
 
 ## Tools
 

@@ -116,7 +116,7 @@ def test_cancelling_keeps_what_is_done(images, tmp_path):
     result = api.analyze_batch([images / "a_good.png", images / "d_good.png"], output_dir=tmp_path / "runs",
                                should_cancel=lambda: next(answers), **SPHERES_OPTIONS)
     assert result.summary["status"] == "cancelled"
-    assert result.summary["images"]["analysed"] == 1
+    assert result.summary["images"] == {"total": 2, "analysed": 1, "failed": 0, "skipped": 1, "samples": None}
     assert (result.run.path / "measurements.csv").is_file()
     assert load_run(result.run.path).manifest["status"] == "cancelled"
 
@@ -165,6 +165,16 @@ def test_a_stored_run_can_be_read_later(tmp_path):
     page = api.get_results(result.run_id, output_dir=tmp_path, offset=1, limit=2)
     assert [row["object_id"] for row in page["measurements"]] == ["obj_0002", "obj_0003"]
     assert page["page"] == {"offset": 1, "returned": 2, "total": 4, "next_offset": 3}
+
+
+def test_a_damaged_run_is_reported_as_such(tmp_path):
+    folder = api.analyze_image(SPHERES, output_dir=tmp_path, **SPHERES_OPTIONS).run.path
+    (folder / "image_001" / "segmentation.json").write_text("{", encoding="utf-8")
+    with pytest.raises(RunError, match="segmentation.json"):
+        api.export_results(folder, ["coco"])
+    (folder / "image_001" / "measurements.json").unlink()
+    with pytest.raises(RunError, match="measurements.json"):
+        api.count_particles(folder)
 
 
 @pytest.mark.parametrize("reference", ["../run", "20260101T000000Z_00000000", "run_x", "/etc"])

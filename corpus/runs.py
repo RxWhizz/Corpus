@@ -170,11 +170,19 @@ class Run:
         """Full records of the images analysed without errors, in order."""
         if self._records is None:
             self._records = [
-                json.loads((self.path / image["id"] / "measurements.json").read_text(encoding="utf-8"))
+                self._read(image["id"], "measurements.json")
                 for image in self.manifest["images"]
                 if image["status"] == "completed"
             ]
         return self._records
+
+    def _read(self, image_id, name):
+        try:
+            return json.loads((self.path / image_id / name).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            raise RunError(
+                f"{image_id}/{name} is missing or damaged in run {self.id}.", hint="Analyse the images again."
+            ) from error
 
     def artifacts(self):
         """Files of the run, with absolute paths."""
@@ -201,10 +209,7 @@ class Run:
                     )
                 written.append(overlay)
         if {"png", "coco"} & set(formats):
-            documents = [
-                json.loads((self.path / record["image"]["id"] / "segmentation.json").read_text(encoding="utf-8"))
-                for record in records
-            ]
+            documents = [self._read(record["image"]["id"], "segmentation.json") for record in records]
             if "png" in formats:
                 for record, document in zip(records, documents, strict=True):
                     written += files.write_masks(self.path / record["image"]["id"] / "masks", document)
