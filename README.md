@@ -366,7 +366,9 @@ See [`training/README.md`](training/README.md) and
 ## AI segmentation (optional)
 
 Corpus can use a trained YOLO-seg model to propose cores and outer contours. The
-model is published separately, under AGPL-3.0; Corpus itself is MIT.
+model ([10.5281/zenodo.25651702](https://doi.org/10.5281/zenodo.25651702)) and its
+training images ([10.5281/zenodo.25651650](https://doi.org/10.5281/zenodo.25651650)) are published
+separately; the model is AGPL-3.0 and Corpus itself is MIT.
 
 ```bash
 python -m pip install ultralytics
@@ -504,6 +506,7 @@ including the run fingerprint.
   author = {{Ochoa Balderrama}, Luis Gerardo},
   year   = {2026},
   url    = {https://github.com/RxWhizz/Corpus},
+  doi    = {10.5281/zenodo.25651733},
   note   = {Version 1.1.0}
 }
 ```

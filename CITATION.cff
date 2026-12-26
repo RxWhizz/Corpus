@@ -3,6 +3,7 @@ message: If you use Corpus, please cite it and state the version and settings.
 type: software
 title: "Corpus: TEM nanoparticle metrology and dataset curation"
 version: 1.1.0
+doi: 10.5281/zenodo.25651733
 license: MIT
 repository-code: https://github.com/RxWhizz/Corpus
 authors:
