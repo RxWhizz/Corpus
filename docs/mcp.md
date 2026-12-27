@@ -54,9 +54,9 @@ There are files to copy in
 HTTPS. They cannot start this server or read your files. Corpus does not offer a remote server yet.
 An assistant with its own terminal can use the [`corpus` command](cli.md) on the images uploaded to it.
 
-In December 2026 Claude Code was connected to the server as shown. The steps for the other clients
-come from their public documentation and were not tried. The server itself is tested with the
-official MCP client over stdio.
+In December 2026 the server was used as shown from Claude Code and from Claude Desktop, the latter on
+Linux only. Claude Desktop on Windows and macOS, and the other clients, follow their public
+documentation and were not tried. The server itself is tested with the official MCP client over stdio.
 
 ## Tools
 

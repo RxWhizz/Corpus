@@ -13,7 +13,7 @@ All notable changes to Corpus are documented here. The format follows
 - Replace the placeholder maintainer email in `package.json` before publishing
   `.deb`/`.rpm` packages (see `AUTHORS.md`).
 
-## [1.2.0] - Unreleased
+## [1.2.0] - 2026-12-26
 
 ### Added
 
@@ -181,7 +181,7 @@ measurement features.
   `low >= high` from the placement draw. Particle size is now clamped to the
   frame, and a genuinely unusable canvas raises a clear message.
 
-[Unreleased]: https://github.com/RxWhizz/Corpus/compare/v1.1.2...HEAD
+[Unreleased]: https://github.com/RxWhizz/Corpus/compare/v1.2.0...HEAD
 [1.2.0]: https://github.com/RxWhizz/Corpus/compare/v1.1.2...HEAD
 [1.1.2]: https://github.com/RxWhizz/Corpus/releases/tag/v1.1.2
 [1.1.1]: https://github.com/RxWhizz/Corpus/releases/tag/v1.1.1
