@@ -8,6 +8,7 @@ import csv
 import io
 import json
 import os
+import re
 import secrets
 import zipfile
 from pathlib import Path
@@ -312,6 +313,8 @@ def write_zip(path, folder):
                 manifest = json.loads(data)
                 for image in manifest["images"]:
                     image.pop("source_path", None)
+                if manifest["options"].get("model"):
+                    manifest["options"]["model"] = re.split(r"[\\/]", manifest["options"]["model"])[-1]
                 data = json.dumps(manifest, indent=2, sort_keys=True, ensure_ascii=False).encode("utf-8")
             package.writestr(f"{folder.name}/{source.relative_to(folder).as_posix()}", data)
     return write_bytes(path, buffer.getvalue())

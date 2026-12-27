@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 
@@ -19,6 +20,7 @@ from corpus.errors import (
     LimitExceededError,
     ModelError,
     ParameterError,
+    ValidationInputError,
 )
 from corpus.io.images import ImageLimits
 from scripts.build_demo_expected import RUN_CONFIG, load_metadata
@@ -183,6 +185,8 @@ class TestCalibration:
         {"scale_nm": 0, "scale_px": 100}, {"scale_nm": -5, "scale_px": 100}, {"scale_nm": 100, "scale_px": 0},
         {"nm_per_px": 1, "scale_nm": 100}, {"scale_nm": 100, "scale_px": 5, "scale_line": (0, 0, 5, 5)},
         {"scale_nm": 100, "scale_line": (5, 5, 5, 5)}, {"scale_nm": 100, "scale_line": (0, 0, 9000, 0)},
+        {"nm_per_px": 1e-9}, {"nm_per_px": 1e9}, {"scale_nm": 100, "scale_px": 1e-9}, {"scale_nm": 1e-9, "scale_px": 100},
+        {"scale_nm": 1e-9, "scale_line": (0, 0, 100, 0)},
     ])
     def test_impossible_scales(self, scale):
         with pytest.raises((ParameterError, CalibrationError)):
@@ -276,6 +280,18 @@ class TestCounting:
 def result(tmp_path_factory):
     """One stored run, without the formats that the export tests write later."""
     return api.analyze_image(SPHERES, output_dir=tmp_path_factory.mktemp("runs"), formats=["json", "jpg"], **SPHERES_OPTIONS)
+
+
+def assert_no_local_folders(run_path, *folders):
+    import zipfile
+
+    [package] = run_path.glob("*.zip")
+    with zipfile.ZipFile(package) as archive:
+        for name in archive.namelist():
+            for folder in folders:
+                # JSON writes a Windows backslash twice.
+                for text in (str(folder), json.dumps(str(folder))[1:-1]):
+                    assert text.encode() not in archive.read(name), name
 
 
 class TestExports:
@@ -432,6 +448,12 @@ class TestModels:
         api.analyze_image(SPHERES, backend="ai", model=str(path), pixel_units=True)
         assert len(fake.loads) == 2
 
+    def test_the_package_does_not_say_where_the_model_was(self, weights, tmp_path):
+        path, _ = weights
+        result = api.analyze_image(SPHERES, backend="ai", model=str(path), pixel_units=True, output_dir=tmp_path / "runs",
+                                   formats=["zip"])
+        assert_no_local_folders(result.run.path, tmp_path, ROOT)
+
     def test_missing_weights(self, tmp_path):
         with pytest.raises(ModelError, match="not found"):
             api.analyze_image(SPHERES, backend="ai", model=str(tmp_path / "none.pt"), pixel_units=True)
@@ -471,6 +493,76 @@ def test_validation_against_the_ground_truth(tmp_path):
     assert counts["missed_by_corpus"] == 1
     assert report["quantities"]["outer_nm"]["metrics"]["mae"] < 3
     assert (result.run.path / "validation" / "report.md").is_file()
+
+
+class TestValidationNames:
+    """Two microscopes, or two sessions, often give the same name to different images."""
+
+    @pytest.fixture
+    def run(self, tmp_path):
+        for folder, source in (("monday", SPHERES), ("tuesday", IMAGES / "demo_006_mixed_sizes.png")):
+            (tmp_path / folder).mkdir()
+            shutil.copy(source, tmp_path / folder / "sample.png")
+        return api.analyze_batch([tmp_path / "monday" / "sample.png", tmp_path / "tuesday" / "sample.png"],
+                                 output_dir=tmp_path / "runs", **SPHERES_OPTIONS)
+
+    @staticmethod
+    def reference(folder, image, record):
+        rows = [f"{image},{row['center_x']},{row['center_y']},{row['outer_major_axis']}"
+                for row in record["measurements"] if row["outer"]]
+        path = folder / "reference.csv"
+        path.write_text("\n".join(["image_id,center_x,center_y,reference_outer_nm", *rows]), encoding="utf-8")
+        return path, len(rows)
+
+    @pytest.mark.parametrize("name", ["sample.png", "sample"])
+    def test_a_repeated_name_is_refused(self, name, run, tmp_path):
+        path, _ = self.reference(tmp_path, name, run.records()[1])
+        with pytest.raises(ValidationInputError, match="image_001, image_002"):
+            api.validate_measurements(run, path, figures=False)
+        assert not (run.run.path / "validation").exists()
+
+    def test_an_image_without_results_also_counts(self, tmp_path):
+        for folder, data in (("monday", SPHERES.read_bytes()), ("tuesday", b"damaged")):
+            (tmp_path / folder).mkdir()
+            (tmp_path / folder / "sample.png").write_bytes(data)
+        run = api.analyze_batch([tmp_path / "monday" / "sample.png", tmp_path / "tuesday" / "sample.png"],
+                                output_dir=tmp_path / "runs", **SPHERES_OPTIONS)
+        path, _ = self.reference(tmp_path, "sample.png", run.records()[0])
+        with pytest.raises(ValidationInputError, match="more than one"):
+            api.validate_measurements(run, path, figures=False)
+
+    def test_one_image_cannot_have_two_names(self, tmp_path):
+        path = tmp_path / "reference.csv"
+        path.write_text("image_id,center_x,center_y,reference_outer_nm\nonly.png,1,1,5\nimage_001,9,9,5\n", encoding="utf-8")
+        shutil.copy(SPHERES, tmp_path / "only.png")
+        single = api.analyze_image(tmp_path / "only.png", output_dir=tmp_path / "runs", **SPHERES_OPTIONS)
+        with pytest.raises(ValidationInputError, match="two names"):
+            api.validate_measurements(single, path, figures=False)
+
+    def test_the_id_of_the_image_tells_them_apart(self, run, tmp_path):
+        path, expected = self.reference(tmp_path, "image_002", run.records()[1])
+        counts = api.validate_measurements(run, path, figures=False)["quantities"]["outer_nm"]["counts"]
+        assert counts["reference_particles"] == counts["matched_particles"] == expected
+        assert counts["extra_in_corpus"] == 0
+
+    def test_the_exact_file_name_wins_over_an_id(self, tmp_path):
+        # A file may be called like the id of another image.
+        shutil.copy(SPHERES, tmp_path / "image_002.png")
+        shutil.copy(IMAGES / "demo_006_mixed_sizes.png", tmp_path / "other.png")
+        run = api.analyze_batch([tmp_path / "image_002.png", tmp_path / "other.png"], output_dir=tmp_path / "runs",
+                                **SPHERES_OPTIONS)
+        path, expected = self.reference(tmp_path, "image_002.png", run.records()[0])
+        counts = api.validate_measurements(run, path, figures=False)["quantities"]["outer_nm"]["counts"]
+        assert counts["matched_particles"] == expected
+        path, _ = self.reference(tmp_path, "image_002", run.records()[0])
+        with pytest.raises(ValidationInputError, match="more than one"):
+            api.validate_measurements(run, path, figures=False)
+
+    def test_a_table_in_another_encoding_is_explained(self, run, tmp_path):
+        path = tmp_path / "latin.csv"
+        path.write_bytes("image_id,center_x,center_y,reference_outer_nm\nmu\u00f1oz.png,1,1,5\n".encode("latin-1"))
+        with pytest.raises(ValidationInputError, match="UTF-8"):
+            api.validate_measurements(run, path, figures=False)
 
 
 def test_core_imports_no_ai_or_mcp_packages():

@@ -11,7 +11,7 @@ import logging
 import sys
 
 from corpus import __version__, api
-from corpus.errors import CalibrationError, CorpusError, ModelError
+from corpus.errors import CalibrationError, ModelError
 from corpus.runs import FORMATS
 
 __all__ = ["EXIT_CODES", "main"]
@@ -372,7 +372,7 @@ def main(argv=None):
         sys.stdout.reconfigure(errors="replace")
     try:
         data, lines, code = args.function(args)
-    except CorpusError as error:
+    except Exception as error:  # with --json, stdout must hold a document whatever happens
         record = api.error_record(error)
         if args.json:
             _print_json({"ok": False, "error": record})

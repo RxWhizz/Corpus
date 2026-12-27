@@ -32,6 +32,13 @@ def load_reference(path):
     path = Path(path)
     if not path.is_file():
         raise ValidationInputError(f"Reference table not found: {path}")
+    try:
+        return _read_reference(path)
+    except UnicodeDecodeError as error:
+        raise ValidationInputError(f"{path.name} is not UTF-8 text.", hint="Save it again as CSV UTF-8.") from error
+
+
+def _read_reference(path):
     with path.open("r", newline="", encoding="utf-8-sig") as handle:
         reader = csv.DictReader(handle)
         columns = reader.fieldnames or []
@@ -77,23 +84,44 @@ def match_particles(references, detections, nm_per_px):
     return matched
 
 
-def match_run(references, records):
-    """``(rows, quantities, notes)`` ready for :func:`corpus.validation.report.build_report`."""
-    by_name = {}
-    for record in records:
-        image = record["image"]
-        for key in (image["file_name"], Path(image["file_name"]).stem, image["id"]):
-            by_name.setdefault(key, record)
+def _find_image(name, images):
+    """Id of the image a reference table calls ``name``, or ``None``. A name that fits several is an error.
+
+    The complete file name goes first. Then the name without extension and the id in the run.
+    """
+    found = [image["id"] for image in images if image["file_name"] == name] or [
+        image["id"] for image in images if name in (Path(image["file_name"]).stem, image["id"])
+    ]
+    if len(found) > 1:
+        # Choosing one would compare the particles of one image with the ones of another.
+        raise ValidationInputError(
+            f"{name} is the name of more than one image of this run: {', '.join(found)}.",
+            hint="Write the id in image_id if the file names are the same, or the complete file name if they are not. "
+                 "manifest.json says which file each id is.",
+        )
+    return found[0] if found else None
+
+
+def match_run(references, records, unmeasured=()):
+    """``(rows, quantities, notes)`` ready for :func:`corpus.validation.report.build_report`.
+
+    ``unmeasured`` are the manifest entries of the images without results. They count when
+    looking for a name, so their particles are never compared with another image.
+    """
+    measured = {record["image"]["id"]: record for record in records}
+    images = [*(record["image"] for record in records), *unmeasured]
     rows, notes, compared = [], [], set()
     quantities = [
         name for name, _, _ in QUANTITIES
         if any(particle["values"].get(name) for particles in references.values() for particle in particles)
     ]
     for image, particles in references.items():
-        record = by_name.get(image)
+        record = measured.get(_find_image(image, images))
         if record is None:
-            notes.append(f"{image} is in the reference table but not in this run; it was not compared.")
+            notes.append(f"{image} is in the reference table but has no results in this run; it was not compared.")
             continue
+        if record["image"]["id"] in compared:
+            raise ValidationInputError(f"The reference table gives two names to {record['image']['id']}. Use only one.")
         compared.add(record["image"]["id"])
         detections = [row for row in record["measurements"] if row["count_role"] == "particle"]
         matched = match_particles(particles, detections, record["nm_per_px"])

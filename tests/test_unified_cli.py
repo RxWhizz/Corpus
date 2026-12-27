@@ -70,6 +70,27 @@ def test_exit_codes(arguments, expected, capsys, tmp_path, monkeypatch):
     assert run_json(capsys, *arguments)[0] == expected
 
 
+def test_an_output_folder_that_cannot_be_created_is_explained(tmp_path, capsys):
+    (tmp_path / "taken").write_text("a file, not a folder")
+    code, data = run_json(capsys, "analyze", "--image", SPHERES, *OPTIONS, "--output-dir", tmp_path / "taken" / "runs")
+    assert code == 1
+    assert data["error"]["code"] == "export_failed"
+    assert "taken" in data["error"]["message"]
+
+
+def test_an_unexpected_error_is_still_one_json_document(capsys, monkeypatch):
+    def fails(*_args, **_kwargs):
+        raise ZeroDivisionError("secret detail")
+
+    monkeypatch.setattr("corpus.api.inspect_image", fails)
+    code, data = run_json(capsys, "inspect", "--image", SPHERES)
+    assert (code, data["ok"], data["error"]["code"]) == (1, False, "internal_error")
+    assert main(["inspect", "--image", str(SPHERES)]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "Error: Unexpected ZeroDivisionError" in captured.err
+
+
 def test_wrong_command_line_is_exit_code_2():
     with pytest.raises(SystemExit) as caught:
         main(["analyze"])

@@ -255,15 +255,21 @@ class RunWriter:
     def __init__(self, output_dir, *, kind, options, formats):
         self.formats = normalize_formats(formats)
         output_dir = Path(output_dir).expanduser().resolve()
-        output_dir.mkdir(parents=True, exist_ok=True)
-        while True:
-            run_id = f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}_{secrets.token_hex(4)}"
-            path = output_dir / f"run_{run_id}"
-            try:
-                path.mkdir()  # fails if it exists: two runs can never share a folder
-                break
-            except FileExistsError:
-                continue
+        try:
+            output_dir.mkdir(parents=True, exist_ok=True)
+            while True:
+                run_id = f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}_{secrets.token_hex(4)}"
+                path = output_dir / f"run_{run_id}"
+                try:
+                    path.mkdir()  # fails if it exists: two runs can never share a folder
+                    break
+                except FileExistsError:
+                    continue
+        except OSError as error:
+            raise ExportError(
+                f"Could not create a folder for the results in {output_dir}: {error.strerror}.",
+                hint="Choose a folder where you can write.",
+            ) from error
         self.path, self.id = path, run_id
         self.records = []
         self.manifest = {
@@ -317,6 +323,8 @@ class RunWriter:
         )
 
     def add_failure(self, image_id, source, sample_id, error):
+        # The summary is shared, and source_path already says where the file was.
+        error = {**error, "message": error["message"].replace(str(source), Path(source).name)}
         self._entry(image_id, source, sample_id, "failed", error=error)
 
     def add_skipped(self, image_id, source, sample_id, reason, **extra):

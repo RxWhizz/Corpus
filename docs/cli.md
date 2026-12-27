@@ -87,7 +87,8 @@ corpus analyze --image sample.png --backend ai --scale 100 --manual-scale-px 212
 
 Compare with your own measurements. The CSV needs `image_id` (file name), `center_x` and `center_y`
 in pixels, and any of `reference_diameter_nm`, `reference_core_nm`, `reference_outer_nm` and
-`reference_shell_nm`:
+`reference_shell_nm`. If two images of the run have the same file name, write their id instead, such
+as `image_002`; `manifest.json` says which file each one is:
 
 ```bash
 corpus validate --run results/run_<id> --reference manual.csv

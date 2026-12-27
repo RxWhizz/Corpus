@@ -600,7 +600,9 @@ def validate_measurements(run, reference, *, output_dir=None, reference_name="ma
     records = source.records()
     if not records or records[0]["units"] != "nm":
         raise ValidationInputError("Validation compares nanometres, and this run has no calibrated measurements.")
-    rows, quantities, notes = match_run(load_reference(reference), records)
+    # A skipped duplicate has the same content as an image that was measured, so it cannot be confused with it.
+    unmeasured = [image for image in source.manifest["images"] if image["status"] not in ("completed", "skipped_duplicate")]
+    rows, quantities, notes = match_run(load_reference(reference), records, unmeasured)
     report = build_report(rows, quantities, reference_name=reference_name)
     folder = source.path / "validation"
     names = write_figures(rows, quantities, folder) if figures and MATPLOTLIB_AVAILABLE else []

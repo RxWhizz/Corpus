@@ -1,6 +1,7 @@
 """Batches: isolation between runs, recovery from bad images, calibration per image."""
 
 import json
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -103,6 +104,20 @@ def test_an_unexpected_failure_is_contained_and_not_disclosed(images, tmp_path, 
     assert result.summary["images"]["analysed"] == 1
     assert result.summary["errors"][0]["code"] == "internal_error"
     assert "secret" not in json.dumps(result.summary)
+
+
+def test_the_package_does_not_say_where_a_missing_image_was(images, tmp_path):
+    result = api.analyze_batch([images / "a_good.png", images / "gone.png", images / "b_broken.png"],
+                               output_dir=tmp_path / "runs", formats=["csv", "coco", "zip"], **SPHERES_OPTIONS)
+    messages = [error["message"] for error in result.summary["errors"]]
+    assert messages[0] == "Image not found: gone.png"
+    [package] = result.run.path.glob("*.zip")
+    with zipfile.ZipFile(package) as archive:
+        for name in archive.namelist():
+            for text in (str(tmp_path), json.dumps(str(tmp_path))[1:-1]):
+                assert text.encode() not in archive.read(name), name
+    # The run itself still says which file it was.
+    assert result.run.manifest["images"][1]["source_path"] == str((images / "gone.png").resolve())
 
 
 def test_batch_without_a_single_result_is_not_ok(images, tmp_path):

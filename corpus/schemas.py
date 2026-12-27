@@ -43,6 +43,9 @@ CALIBRATION_STATES = {
     "verified": "Given explicitly and confirmed by a person, according to the caller.",
 }
 
+#: Pixel sizes (nm) that a micrograph can have, with a wide margin. Outside them a unit is wrong.
+_NM_PER_PX_RANGE = (1e-5, 1e6)
+
 _SCALE_HINT = (
     "Ask the researcher for the length printed next to the scale bar (nm) and, if possible, the two ends of the "
     "bar in pixels. Never guess it. To count or measure without a scale, ask for pixel units explicitly."
@@ -223,12 +226,20 @@ class AnalysisOptions:
                 raise ParameterError("scale_line must have four numbers: x1, y1, x2, y2.")
             for value in self.scale_line:
                 _number("scale_line", value, 0)
-            parse_scale_line(self._scale_line_text())
+            line_px = parse_scale_line(self._scale_line_text())["length"]
         if (self.scale_px is not None or self.scale_line is not None) and self.scale_nm is None:
             raise CalibrationRequiredError(
                 "The length of the bar in pixels was given, but not the nanometres it represents (scale_nm).",
                 hint=_SCALE_HINT,
             )
+        if self.has_explicit_scale:
+            nm_per_px = self.nm_per_px or self.scale_nm / (self.scale_px or line_px)
+            low, high = _NM_PER_PX_RANGE
+            if not low <= nm_per_px <= high:
+                raise CalibrationError(
+                    f"This scale gives {nm_per_px:.3g} nm per pixel, which no micrograph has.",
+                    hint="Check the units: scale_nm is in nanometres, and scale_px and scale_line in pixels.",
+                )
         if self.calibration_confirmed and not self.has_explicit_scale:
             raise CalibrationError(
                 "Only an explicit calibration can be confirmed. An automatically detected bar cannot.",
