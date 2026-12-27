@@ -1,0 +1,7 @@
+image,sample_id,scale_nm,scale_px,calibration_confirmed,shape_preset,mode,core_radius_nm,outer_radius_nm,watershed
+../demo_dataset/images/demo_001_core_shell_spheres.png,spheres,100,100,true,spheres,both,5;40,30;90,
+../demo_dataset/images/demo_002_core_shell_low_contrast.png,spheres,100,100,true,generic,sio2,,30;90,
+../demo_dataset/images/demo_003_touching_spheres.png,touching,50,100,true,generic,au,10;40,,true
+../demo_dataset/images/demo_004_rods.png,rods,200,100,true,generic,sio2,,90;200,false
+../demo_dataset/images/demo_005_decorated.png,decorated,100,100,true,decorated,both,4;20,40;110,
+../demo_dataset/images/demo_006_mixed_sizes.png,spheres,150,100,true,spheres,both,8;60,30;140,

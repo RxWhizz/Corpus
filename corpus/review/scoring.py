@@ -58,7 +58,7 @@ def build_warnings(image, objects, selected_scale):
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image
     if float(np.std(gray)) < LOW_CONTRAST_STD:
         warnings.append("Low contrast")
-    if selected_scale.get("method") not in ("manual_line", "manual_override"):
+    if selected_scale.get("method") not in ("manual_line", "manual_override", "none"):
         warnings.append("Scale was auto-detected; manual scale is recommended")
     if objects:
         edge_count = sum(1 for row in objects if "edge" in row.get("flags", []))

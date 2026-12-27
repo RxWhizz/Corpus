@@ -44,7 +44,8 @@ Please keep in mind:
 - **Changes in measured values must be deliberate.** If a change alters the results of
   the demo images, say so and explain why the new values are better.
 - **Measurement logic belongs in `corpus/`**, where it can be tested without the
-  interface. `measurement_modes.py` only parses arguments and coordinates the steps.
+  interface. `measurement_modes.py`, `corpus/cli.py` and `corpus/mcp/` only translate arguments
+  and answers.
 - **AI segmentation stays optional.** Corpus must install, run and pass its tests
   without a trained model.
 - Add a line to [CHANGELOG.md](CHANGELOG.md) if users will notice the change.

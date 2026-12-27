@@ -39,3 +39,26 @@ def test_cli_reports_corpus_errors_as_json(monkeypatch, capsys):
         measurement_modes.cli()
     assert exit_info.value.code == 1
     assert '"no scale"' in capsys.readouterr().out
+
+
+def test_every_file_states_the_same_version():
+    import json
+
+    import corpus
+
+    package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
+    lock = json.loads((ROOT / "package-lock.json").read_text(encoding="utf-8"))
+    zenodo = json.loads((ROOT / ".zenodo.json").read_text(encoding="utf-8"))
+    versions = {package["version"], lock["version"], lock["packages"][""]["version"], zenodo["version"]}
+    assert versions == {corpus.__version__}
+    assert f"\nversion: {corpus.__version__}\n" in (ROOT / "CITATION.cff").read_text(encoding="utf-8")
+    assert f"## [{corpus.__version__}]" in (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+
+
+def test_example_client_configurations_are_valid():
+    import json
+
+    for path in (ROOT / "Examples" / "agent_integration" / "mcp_clients").glob("*.json"):
+        server = json.loads(path.read_text(encoding="utf-8"))["mcpServers"]["corpus"]
+        assert Path(server["command"]).name == "corpus-mcp"
+        assert "--allow-dir" in server["args"]

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "corpus": {
+      "command": "/absolute/path/to/venv/bin/corpus-mcp",
+      "args": ["--allow-dir", "/absolute/path/to/micrographs"]
+    }
+  }
+}

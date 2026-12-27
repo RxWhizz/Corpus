@@ -36,3 +36,6 @@ build/
 # Logs
 *.log
 npm-debug.log*
+
+# Runs of the corpus command and the MCP server
+corpus_results/

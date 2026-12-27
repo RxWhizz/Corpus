@@ -9,7 +9,8 @@ private data and no network:
 2. the committed demo baseline (``expected/``),
 3. the synthetic COCO -> YOLO-seg -> audit dataset pipeline,
 4. the validation harness on a small generated table,
-5. the segmentation backend contract.
+5. the segmentation backend contract,
+6. the workflow of an AI assistant: ``corpus`` command and, if installed, MCP server.
 
 Each stage reports ``ok`` with a short detail line; the exit code is non-zero
 if any stage fails, and ``--json`` prints the machine-readable result.
@@ -202,6 +203,45 @@ def stage_backends():
     return True, f"backends={names}, classical found {len(result.contours)} contours"
 
 
+def stage_agent_workflow():
+    """An assistant can go from the demo images to the files without the desktop application."""
+    example = REPO_ROOT / "Examples" / "agent_integration"
+    with tempfile.TemporaryDirectory() as tmp:
+        result = _run(["-m", "corpus", "batch", "--manifest", str(example / "demo_manifest.csv"), "--output-dir", tmp,
+                       "--format", "csv,jpg,png,coco,figures,zip", "--json", "--quiet"])
+        if result.returncode != 0:
+            return False, (result.stderr or result.stdout).strip()[:400]
+        batch = json.loads(result.stdout)
+        if batch["images"]["analysed"] != 6 or not batch["calibration_verified"]:
+            return False, f"unexpected batch result: {batch['images']}"
+        kinds = {entry["kind"] for entry in batch["artifacts"]}
+        missing = {"annotated_image", "mask", "measurements_table", "coco_segmentation", "figure", "package"} - kinds
+        if missing:
+            return False, f"missing outputs: {sorted(missing)}"
+
+        reference = Path(tmp) / "reference.csv"
+        result = _run([str(example / "build_reference.py"), str(reference)])
+        if result.returncode == 0:
+            result = _run(["-m", "corpus", "validate", "--run", batch["run_dir"], "--reference", str(reference),
+                           "--reference-name", "synthetic ground truth", "--no-figures", "--json"])
+        if result.returncode != 0:
+            return False, (result.stderr or result.stdout).strip()[:400]
+        counts = json.loads(result.stdout)["quantities"]["diameter_nm"]["counts"]
+
+        initialize = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+            "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "smoke", "version": "1"}}})
+        result = subprocess.run([sys.executable, "-m", "corpus.mcp.server", "--allow-dir", tmp], cwd=str(REPO_ROOT),
+                                input=initialize + "\n", capture_output=True, text=True, timeout=120)
+        if result.returncode == 0:
+            server = f"MCP server {json.loads(result.stdout.splitlines()[0])['result']['serverInfo']['version']} answers"
+        elif "optional dependency" in result.stderr:
+            server = "MCP package not installed"
+        else:
+            return False, f"MCP server failed: {result.stderr.strip()[:300]}"
+        return True, (f"{batch['particle_count']} particles in 6 images, {counts['matched_particles']} of "
+                      f"{counts['reference_particles']} reference particles matched, {server}")
+
+
 STAGES = (
     ("measurement", stage_measurement),
     ("demo_dataset_integrity", stage_demo_dataset_integrity),
@@ -210,6 +250,7 @@ STAGES = (
     ("dataset_determinism", stage_dataset_determinism),
     ("validation", stage_validation),
     ("segmentation_backends", stage_backends),
+    ("agent_workflow", stage_agent_workflow),
 )
 
 

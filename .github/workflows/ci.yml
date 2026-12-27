@@ -55,6 +55,27 @@ jobs:
             --sio2-min-radius 30 --sio2-max-radius 90 > /dev/null
           python -c "import json; assert len(json.load(open('measurements.json'))['measurements']) == 4"
           "$RUNNER_TEMP/pkg/bin/corpus-validate" --print-schema
+          "$RUNNER_TEMP/pkg/bin/corpus" info --json > /dev/null
+          # Without the extra, the MCP server must say what to install instead of failing with a traceback.
+          ! "$RUNNER_TEMP/pkg/bin/corpus-mcp" --allow-dir . 2> mcp.txt < /dev/null
+          grep -q "corpus-tem\[mcp\]" mcp.txt
+
+      - name: Build the wheel and the source package
+        run: |
+          pip install build twine
+          python -m build --outdir "$RUNNER_TEMP/dist"
+          twine check --strict "$RUNNER_TEMP"/dist/*
+
+      - name: Install the wheel with the MCP server in a clean environment
+        run: |
+          python -m venv "$RUNNER_TEMP/mcp"
+          "$RUNNER_TEMP/mcp/bin/pip" install "$(ls "$RUNNER_TEMP"/dist/*.whl)[mcp]"
+          cd "$RUNNER_TEMP/out"
+          "$RUNNER_TEMP/mcp/bin/corpus" batch \
+            --manifest "$GITHUB_WORKSPACE/Examples/agent_integration/demo_manifest.csv" \
+            --output-dir runs --format csv,jpg,png,coco,figures,zip --json --quiet > batch.json
+          python -c "import json; d = json.load(open('batch.json')); assert d['images']['analysed'] == 6, d"
+          "$RUNNER_TEMP/mcp/bin/corpus-mcp" --allow-dir . < /dev/null
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -81,6 +102,25 @@ jobs:
 
       - name: Dataset and validation smoke test
         run: python -m corpus.dev.smoke --json
+
+  python-versions:
+    name: Python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.10 is the oldest supported version and has no MCP server; 3.13 is the newest tested.
+        python: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install opencv-python-headless
+      - run: pip install -r requirements-dev.txt
+      - run: pytest tests -q
 
   windows:
     name: Windows (tests, checks)

@@ -10,6 +10,7 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
 
 [Quick start](#quick-start) ·
+[AI assistants](#ai-assistants) ·
 [AI segmentation](#ai-segmentation) ·
 [Validation](#validation-and-limitations) ·
 [Documentation](#documentation) ·
@@ -42,6 +43,8 @@ trained model that proposes cores and outer contours for a person to review.
 - **Reproducible results.** Each run stores its settings and a fingerprint of
   the image, the settings and the Corpus version.
 - **Optional AI proposals.** YOLO segmentation, always subject to review.
+- **AI assistants.** Claude, Gemini CLI and other agents can run the whole analysis through an MCP
+  server, a command or Python. Corpus does the measuring, and it never invents a scale.
 - **Dataset curation.** Image provenance, licences and checksums, COCO and YOLO
   export, and training splits that keep each source in a single group.
 
@@ -108,11 +111,13 @@ To measure without the application, Python and Git are enough:
 
 ```bash
 python -m pip install "git+https://github.com/RxWhizz/Corpus.git"
-corpus-measure --help
+corpus --help
 ```
 
-`corpus-measure` takes the same options as `measurement_modes.py` and writes its results
-to the current folder. `corpus-validate` compares results with reference measurements.
+`corpus` measures images one by one or in batches, counts, exports and validates; see the
+[command line guide](docs/cli.md). `corpus-measure` takes the same options as `measurement_modes.py`
+and writes its results to the current folder. `corpus-validate` compares results with reference
+measurements.
 
 ## Quick start
 
@@ -145,6 +150,30 @@ diameter of 105.0 nm and shell thickness of 32.8 nm.
 > measured with the classical method, and the values filled in by each shape are
 > only a starting point.
 
+## AI assistants
+
+You can ask an assistant to analyse your images instead of learning the application:
+
+> Count the nanoparticles in these TEM images, measure their cores and shells, and give me the
+> annotated images and the statistics.
+
+Install Corpus with its [MCP](https://modelcontextprotocol.io) server (Python 3.11 or later), and
+connect it to a client on your computer, such as Claude Code:
+
+```bash
+python -m pip install "corpus-tem[mcp] @ git+https://github.com/RxWhizz/Corpus.git"
+claude mcp add corpus -- corpus-mcp --allow-dir /path/to/micrographs
+```
+
+The assistant asks you for the scale, runs Corpus and returns annotated JPG images, PNG masks, CSV
+and JSON files, and warnings. The server only reads the folders you allow and does not send your
+images anywhere, but the assistant receives the results and a reduced annotated image. Assistants
+that only run in a browser cannot use it.
+
+- [MCP server](docs/mcp.md): setup for Claude Desktop, Claude Code and Gemini CLI, tools and security
+- [Complete example](docs/agent-integration.md): from the image to the report, and how to read it
+- [Python API](docs/api.md) and [command line](docs/cli.md)
+
 ## AI segmentation
 
 The model is a separate download and never runs unless you select it. Install its
@@ -156,6 +185,9 @@ python -m pip install ultralytics
 python measurement_modes.py --image image.png --scale 100 --manual-scale-px 267 \
   --shape-preset pellets --mode both --backend ai --model corpus_v10_best.pt
 ```
+
+`corpus models download corpus-v10 --accept-license AGPL-3.0` downloads and verifies the same
+file for the `corpus` command and the MCP server.
 
 In the application, set **Motor de segmentación** to *IA* and choose the `.pt`
 file. The size and shape limits of each sample type do not apply to the model;
@@ -189,6 +221,9 @@ evaluation notes are in Spanish: [model](docs/entrenamiento-v10.md) and
 They are saved in the folder of the source code or, with an installer, in `Corpus`
 inside your documents. Each measurement replaces the previous one, so export or copy the
 results you want to keep. Set `CORPUS_RESULTS_DIR` to use another folder.
+
+The `corpus` command, the API and the MCP server create a new folder for each run instead, with
+[more files](docs/api.md#files-of-a-run): CSV tables, PNG masks, COCO annotations and figures.
 
 Two runs with the same fingerprint give the same measurements with the classical
 method; the test suite checks this end to end. An automatically detected scale is
@@ -237,6 +272,9 @@ too: reviews often reproduce figures from other publishers with permission.
 
 | Guide | Contents |
 |---|---|
+| [AI assistants](docs/agent-integration.md) | A complete analysis, how to calibrate and how to read the results |
+| [MCP server](docs/mcp.md) | Client setup, tools and security |
+| [Command line](docs/cli.md) and [Python API](docs/api.md) | Commands, options, errors and result files |
 | [Training guide](training/README.md) | Labelling, dataset preparation, training and evaluation |
 | [Validation guide](docs/validation/README.md) | Comparison with reference measurements |
 | [Dataset sources](docs/dataset_sources.md) | Where images come from and licence rules |
@@ -256,6 +294,7 @@ npm run qa:gui                      # drive the application with the demo image
 | Path | Contents |
 |---|---|
 | `corpus/` | Calibration, segmentation, measurement, metrology, review and validation |
+| `corpus/api.py`, `corpus/cli.py`, `corpus/mcp/` | Python API, `corpus` command and MCP server |
 | `measurement_modes.py` | Command-line measurement, also used by the application |
 | `main.js`, `render.js`, `index.html` | Electron application |
 | `corpus_pipeline/`, `training/` | Dataset curation, training and evaluation |
@@ -271,7 +310,7 @@ If you use Corpus in published work, please cite the version you used and report
 the calibration method, the settings and the share of detections accepted in review.
 
 > Ochoa Balderrama, L. G. (2026). *Corpus: TEM nanoparticle metrology and dataset
-> curation* (Version 1.1.2) [Computer software]. Zenodo.
+> curation* (Version 1.2.0) [Computer software]. Zenodo.
 > https://doi.org/10.5281/zenodo.25651732
 
 ```bibtex
@@ -279,7 +318,7 @@ the calibration method, the settings and the share of detections accepted in rev
   author    = {Ochoa Balderrama, Luis Gerardo},
   title     = {Corpus: {TEM} nanoparticle metrology and dataset curation},
   year      = {2026},
-  version   = {1.1.2},
+  version   = {1.2.0},
   publisher = {Zenodo},
   doi       = {10.5281/zenodo.25651732},
   url       = {https://doi.org/10.5281/zenodo.25651732}

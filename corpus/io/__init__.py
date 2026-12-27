@@ -8,8 +8,15 @@ from corpus.io.exports import (
     write_compat_files,
     write_measurements_json,
 )
-from corpus.io.images import read_image, read_image_or_raise
-from corpus.io.provenance import file_sha256, run_fingerprint, settings_fingerprint
+from corpus.io.images import (
+    IMAGE_EXTENSIONS,
+    ImageLimits,
+    image_header,
+    load_image,
+    read_image,
+    read_image_or_raise,
+)
+from corpus.io.provenance import environment_info, file_sha256, run_fingerprint, settings_fingerprint
 
 __all__ = [
     "DIAMETERS_TXT",
@@ -18,8 +25,13 @@ __all__ = [
     "measurement_rows",
     "write_compat_files",
     "write_measurements_json",
+    "IMAGE_EXTENSIONS",
+    "ImageLimits",
+    "image_header",
+    "load_image",
     "read_image",
     "read_image_or_raise",
+    "environment_info",
     "file_sha256",
     "run_fingerprint",
     "settings_fingerprint",
