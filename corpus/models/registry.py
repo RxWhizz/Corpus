@@ -2,8 +2,8 @@
 
 Loading a ``.pt`` file can run code stored in it, so integrity is a safety matter and
 not only a scientific one. A registered model is used only when its SHA-256 matches the
-one recorded when it was downloaded, and the download itself is checked against the
-checksum that Zenodo publishes for the record.
+one written here, which comes from the ``SHA256SUMS`` of the published package. The
+package itself is checked against the checksum that Zenodo gives for the record.
 """
 
 import contextlib
@@ -16,12 +16,14 @@ import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
 from corpus import __version__
 from corpus.errors import ModelError
+from corpus.io.artifacts import write_bytes, write_json
 from corpus.io.provenance import file_sha256
 
 __all__ = [
@@ -37,12 +39,15 @@ RECEIPT = "verification.json"
 
 @dataclass(frozen=True)
 class ModelInfo:
-    """One published model. ``sha256`` is filled in when the hash is pinned in Corpus itself."""
+    """One published model. ``sha256`` is the hash of the weights inside ``package``."""
 
     id: str
     name: str
     version: str
     file_name: str
+    sha256: str
+    package: str
+    package_folder: str
     doi: str
     record_api: str
     license: str
@@ -54,7 +59,6 @@ class ModelInfo:
     intended_use: str
     limitations: str
     dataset_doi: str
-    sha256: str = ""
 
 
 MODELS = {
@@ -63,6 +67,9 @@ MODELS = {
         name="Corpus v10",
         version="10",
         file_name="corpus_v10_best.pt",
+        sha256="6a51d1cc61bac255f4c6b2506cac70a841939cad0d89188816bcb1569894928c",
+        package="corpus-yolo11s-seg-v10.zip",
+        package_folder="corpus-yolo11s-seg-v10",
         doi="10.5281/zenodo.25651702",
         record_api="https://zenodo.org/api/records/25651702",
         license="AGPL-3.0",
@@ -71,10 +78,13 @@ MODELS = {
         classes=("Au_core", "SiO2_outer"),
         backends=("ai", "hybrid"),
         requires="ultralytics>=8.3",
-        intended_use="Proposals of cores and outer contours in TEM images of core-shell nanoparticles, for review.",
+        intended_use=(
+            "Proposals of cores and outer contours in TEM images of Au@SiO2 spheres and silica-coated gold nanorods, "
+            "for a person to review."
+        ),
         limitations=(
             "Evaluated in pixels against model-assisted labels reviewed by one person. This does not establish "
-            "accuracy in nanometres, nor on other materials or imaging modes."
+            "accuracy in nanometres, nor on other core-shell materials, SEM or STEM."
         ),
         dataset_doi="10.5281/zenodo.25651650",
     ),
@@ -83,7 +93,7 @@ MODELS = {
 
 @dataclass(frozen=True)
 class ResolvedModel:
-    """A weights file ready to load. ``verified`` is true only for registered models."""
+    """A weights file ready to load. ``verified`` is true only for the exact file of a registered model."""
 
     path: str
     sha256: str
@@ -128,22 +138,15 @@ def get_model_info(model_id):
 
 def _installed(info):
     """The verified local copy of ``info``, ``None`` if it was never downloaded; error if altered."""
-    folder = cache_dir() / info.id
-    weights, receipt = folder / info.file_name, folder / RECEIPT
-    if not weights.is_file() or not receipt.is_file():
+    weights = cache_dir() / info.id / info.file_name
+    if not weights.is_file():
         return None
-    try:
-        expected = info.sha256 or json.loads(receipt.read_text(encoding="utf-8"))["sha256"]
-    except (ValueError, KeyError, TypeError) as error:
-        raise ModelError(
-            f"The verification record of {info.id} is damaged.", hint="Download the model again."
-        ) from error
     digest = file_sha256(weights)
-    if digest != expected:
+    if digest != info.sha256:
         raise ModelError(
-            f"The local copy of {info.id} does not match the verified checksum and will not be loaded.",
+            f"The local copy of {info.id} does not match the official checksum and will not be loaded.",
             hint="Download the model again.",
-            details={"expected_sha256": expected, "actual_sha256": digest},
+            details={"expected_sha256": info.sha256, "actual_sha256": digest},
         )
     return ResolvedModel(str(weights), digest, info.id, info.license, info.doi, verified=True)
 
@@ -158,11 +161,12 @@ def list_models():
     listed = []
     for info in MODELS.values():
         entry = {key: list(value) if isinstance(value, tuple) else value for key, value in asdict(info).items()}
-        entry.pop("record_api")
+        for internal in ("record_api", "package", "package_folder"):
+            entry.pop(internal)
         entry["url"] = f"https://doi.org/{info.doi}"
         try:
             local = _installed(info)
-            entry.update(installed=local is not None, sha256=local.sha256 if local else info.sha256 or None)
+            entry["installed"] = local is not None
         except ModelError as error:
             entry.update(installed=False, problem=str(error))
         entry["runtime_available"] = ai_runtime_available()
@@ -211,7 +215,11 @@ def resolve_model(model, *, backend="ai", allow_custom=True):
         raise ModelError(f"{model!r} is neither a registered model nor a .pt file.")
     if not path.is_file():
         raise ModelError(f"Model weights not found: {path}")
-    return ResolvedModel(str(path.resolve()), file_sha256(path))
+    digest = file_sha256(path)
+    info = next((info for info in MODELS.values() if info.sha256 == digest and backend in info.backends), None)
+    if info:  # a copy of an official model that the user downloaded by hand
+        return ResolvedModel(str(path.resolve()), digest, info.id, info.license, info.doi, verified=True)
+    return ResolvedModel(str(path.resolve()), digest)
 
 
 # --- download ----------------------------------------------------------------
@@ -244,22 +252,31 @@ def _open(url, host):
         ) from error
 
 
-def _published_file(info, host):
-    """``(url, size, algorithm, digest)`` of the weights, as stated by the official record."""
+def _published_package(info, host):
+    """``(url, size, algorithm, digest)`` of the package, as stated by the official record."""
     with _open(info.record_api, host) as response:
         try:
             record = json.loads(response.read(5_000_000))
             files = {entry["key"]: entry for entry in record["files"]}
-            entry = files[info.file_name]
+            entry = files[info.package]
             algorithm, _, digest = entry["checksum"].partition(":")
             result = entry["links"]["self"], int(entry["size"]), algorithm, digest.lower()
         except (ValueError, KeyError, TypeError) as error:
-            raise ModelError(f"The record {info.doi} does not list {info.file_name} as expected.") from error
+            raise ModelError(f"The record {info.doi} does not list {info.package} as expected.") from error
     if algorithm not in hashlib.algorithms_guaranteed or not digest:
-        raise ModelError(f"The record {info.doi} has no usable checksum for {info.file_name}.")
+        raise ModelError(f"The record {info.doi} has no usable checksum for {info.package}.")
     if not 0 < result[1] <= MAX_MODEL_BYTES:
-        raise ModelError(f"Unexpected size of {info.file_name}: {result[1]} bytes.")
+        raise ModelError(f"Unexpected size of {info.package}: {result[1]} bytes.")
     return result
+
+
+def _read_member(package, name, limit=MAX_MODEL_BYTES):
+    """One file of the package. Only names chosen here are read, so its paths cannot matter."""
+    with package.open(name) as source:
+        data = source.read(limit + 1)
+    if len(data) > limit:
+        raise ModelError(f"{name} is larger than expected. Discarded.")
+    return data
 
 
 def download_model(model_id, *, accept_license=None, force=False):
@@ -285,42 +302,48 @@ def download_model(model_id, *, accept_license=None, force=False):
         raise ModelError("Downloads are turned off by CORPUS_OFFLINE.")
 
     host = urllib.parse.urlsplit(info.record_api).hostname
-    url, size, algorithm, expected = _published_file(info, host)
+    url, size, algorithm, expected = _published_package(info, host)
     folder = cache_dir() / info.id
     folder.mkdir(parents=True, exist_ok=True)
-    published, sha256 = hashlib.new(algorithm), hashlib.sha256()
-    handle, temporary = tempfile.mkstemp(dir=folder, suffix=".part")
+    published = hashlib.new(algorithm)
     try:
-        received = 0
-        with os.fdopen(handle, "wb") as target, _open(url, host) as response:
-            while chunk := response.read(1 << 20):
-                received += len(chunk)
-                if received > size:
-                    break
-                target.write(chunk)
-                published.update(chunk)
-                sha256.update(chunk)
-        if received != size or published.hexdigest() != expected:
-            raise ModelError(f"The downloaded file does not match the {algorithm} published in {info.doi}. Discarded.")
-        if info.sha256 and sha256.hexdigest() != info.sha256:
-            raise ModelError(f"The downloaded file does not match the SHA-256 pinned in Corpus for {info.id}. Discarded.")
+        # A temporary file, because a package has no place in the cache once it is unpacked.
+        with tempfile.TemporaryFile(dir=folder) as target:
+            received = 0
+            with _open(url, host) as response:
+                while received <= size and (chunk := response.read(1 << 20)):
+                    received += len(chunk)
+                    target.write(chunk)
+                    published.update(chunk)
+            if received != size or published.hexdigest() != expected:
+                raise ModelError(
+                    f"The downloaded file does not match the {algorithm} published in {info.doi}. Discarded."
+                )
+            with zipfile.ZipFile(target) as package:
+                weights = _read_member(package, f"{info.package_folder}/{info.file_name}")
+                notices = {
+                    name: _read_member(package, f"{info.package_folder}/{name}", 1_000_000)
+                    for name in ("LICENSE", "README.md")
+                }
+        if hashlib.sha256(weights).hexdigest() != info.sha256:
+            raise ModelError(f"The weights do not match the official SHA-256 of {info.id}. Discarded.")
         receipt = {
             "model_id": info.id,
             "doi": info.doi,
-            "file_name": info.file_name,
-            "size": size,
-            "sha256": sha256.hexdigest(),
-            "published_checksum": f"{algorithm}:{expected}",
-            "checksum_source": info.record_api,
             "license": info.license,
+            "sha256": info.sha256,
+            "package": info.package,
+            "package_checksum": f"{algorithm}:{expected}",
+            "checksum_source": info.record_api,
             "downloaded_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         }
-        os.replace(temporary, folder / info.file_name)
-        (folder / RECEIPT).write_text(json.dumps(receipt, indent=2), encoding="utf-8")
+        for name, data in notices.items():  # the licence travels with the weights
+            write_bytes(folder / name, data)
+        write_json(folder / RECEIPT, receipt)
+        write_bytes(folder / info.file_name, weights)  # last: its presence means installed
+    except (zipfile.BadZipFile, KeyError) as error:
+        raise ModelError(f"The package of {info.id} does not have the expected contents. Discarded.") from error
     except (OSError, urllib.error.URLError) as error:
         raise ModelError(f"The download of {info.id} failed: {error}") from error
-    finally:
-        with contextlib.suppress(FileNotFoundError):
-            os.unlink(temporary)
     local = _installed(info)
-    return {**local.to_record(), "path": local.path, "downloaded": True, "published_checksum": receipt["published_checksum"]}
+    return {**local.to_record(), "path": local.path, "downloaded": True, "package_checksum": receipt["package_checksum"]}

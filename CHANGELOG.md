@@ -28,7 +28,8 @@ All notable changes to Corpus are documented here. The format follows
 - **Calibration states** `verified`, `provided`, `auto_detected` and `none`. A detected bar is never
   verified, and without a scale Corpus can measure in pixels.
 - **Particle count** that does not count a core and its outer contour twice.
-- **Official model registry**: `corpus models download` asks for the licence and verifies the file.
+- **Official model registry**: `corpus models download` asks for the licence, downloads the package
+  from Zenodo and verifies the weights against the SHA-256 published by the author.
 - Guides for assistants in `AGENTS.md`, `llms.txt` and `docs/`.
 
 ### Changed

@@ -1,8 +1,10 @@
 """Official models: nothing is downloaded or loaded without consent and verification."""
 
+import dataclasses
 import hashlib
 import io
 import json
+import zipfile
 
 import pytest
 
@@ -10,36 +12,51 @@ from corpus.errors import ModelError
 from corpus.models import registry
 
 WEIGHTS = b"pretend weights" * 1000
-INFO = registry.MODELS["corpus-v10"]
-FILE_URL = "https://zenodo.org/api/records/25651702/files/corpus_v10_best.pt/content"
+OFFICIAL = registry.MODELS["corpus-v10"]
+#: The registered model, but with the hash of the stand-in used here.
+INFO = dataclasses.replace(OFFICIAL, sha256=hashlib.sha256(WEIGHTS).hexdigest())
+FILE_URL = "https://zenodo.org/api/records/25651702/files/corpus-yolo11s-seg-v10.zip/content"
+
+
+def _package(weights=WEIGHTS, name=INFO.file_name):
+    """A ZIP like the published one."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as package:
+        for member, data in ((name, weights), ("LICENSE", b"AGPL"), ("README.md", b"about"), ("predict.py", b"import x")):
+            package.writestr(f"{INFO.package_folder}/{member}", data)
+        package.writestr("../../escape.txt", b"outside")
+    return buffer.getvalue()
 
 
 @pytest.fixture(autouse=True)
 def cache(tmp_path, monkeypatch):
     monkeypatch.setenv("CORPUS_MODEL_DIR", str(tmp_path / "models"))
     monkeypatch.delenv("CORPUS_OFFLINE", raising=False)
-    # The published hash belongs to the real file, not to the stand-in used here.
-    monkeypatch.setitem(registry.MODELS, INFO.id, registry.ModelInfo(**{**INFO.__dict__, "sha256": ""}))
+    monkeypatch.setitem(registry.MODELS, INFO.id, INFO)
     return tmp_path / "models"
+
+
+class Zenodo:
+    """A fake record. Tests publish another package or change ``served`` and ``entry``."""
+
+    def __init__(self):
+        self.requests = []
+        self.publish(_package())
+
+    def publish(self, package):
+        self.served = package
+        self.entry = {"key": INFO.package, "size": len(package), "links": {"self": FILE_URL},
+                      "checksum": f"md5:{hashlib.md5(package).hexdigest()}"}
+
+    def open(self, url, host):
+        assert host == "zenodo.org"
+        self.requests.append(url)
+        return io.BytesIO(json.dumps({"files": [self.entry]}).encode() if url == INFO.record_api else self.served)
 
 
 @pytest.fixture
 def zenodo(monkeypatch):
-    """A fake record. Tests change ``served`` or ``entry`` to simulate problems."""
-
-    class Zenodo:
-        served = WEIGHTS
-        entry = {"key": INFO.file_name, "size": len(WEIGHTS), "checksum": f"md5:{hashlib.md5(WEIGHTS).hexdigest()}",
-                 "links": {"self": FILE_URL}}
-        requests = []
-
-        def open(self, url, host):
-            assert host == "zenodo.org"
-            self.requests.append(url)
-            return io.BytesIO(json.dumps({"files": [self.entry]}).encode() if url == INFO.record_api else self.served)
-
     fake = Zenodo()
-    fake.requests = []
     monkeypatch.setattr(registry, "_open", fake.open)
     return fake
 
@@ -65,8 +82,10 @@ def test_download_verifies_and_reuses(zenodo, cache):
     assert first["sha256"] == hashlib.sha256(WEIGHTS).hexdigest()
     assert first["verified"] is True
     receipt = json.loads((cache / INFO.id / registry.RECEIPT).read_text(encoding="utf-8"))
-    assert receipt["published_checksum"] == zenodo.entry["checksum"]
-    assert receipt["checksum_source"] == INFO.record_api
+    assert receipt["package_checksum"] == zenodo.entry["checksum"]
+    # Only the weights and their notices are unpacked: no scripts, and no paths taken from the package.
+    assert {path.name for path in (cache / INFO.id).iterdir()} == {INFO.file_name, "LICENSE", "README.md", registry.RECEIPT}
+    assert not list(cache.parent.rglob("escape.txt"))
 
     zenodo.requests.clear()
     assert registry.download_model(INFO.id, accept_license="AGPL-3.0")["downloaded"] is False
@@ -75,22 +94,28 @@ def test_download_verifies_and_reuses(zenodo, cache):
     assert registry.resolve_model(INFO.id, backend="hybrid").verified is True
 
 
-@pytest.mark.parametrize("served", [WEIGHTS[:-1], WEIGHTS + b"x", b"y" * len(WEIGHTS)])
-def test_altered_download_is_discarded(served, zenodo, cache):
-    zenodo.served = served
-    with pytest.raises(ModelError, match="does not match"):
+@pytest.mark.parametrize("alter", [lambda data: data[:-1], lambda data: data + b"x", lambda data: b"y" * len(data)])
+def test_altered_download_is_discarded(alter, zenodo, cache):
+    zenodo.served = alter(zenodo.served)
+    with pytest.raises(ModelError, match="does not match the md5"):
         registry.download_model(INFO.id, accept_license="AGPL-3.0")
     assert list((cache / INFO.id).iterdir()) == []
 
 
-def test_pinned_hash_wins_over_the_record(zenodo, monkeypatch):
-    monkeypatch.setitem(registry.MODELS, INFO.id, registry.ModelInfo(**{**INFO.__dict__, "sha256": "0" * 64}))
-    with pytest.raises(ModelError, match="pinned"):
+@pytest.mark.parametrize(("package", "message"), [
+    (_package(weights=b"other weights"), "official SHA-256"),
+    (_package(name="other.pt"), "expected contents"),
+    (b"not a zip", "expected contents"),
+])
+def test_a_valid_download_with_other_contents_is_discarded(package, message, zenodo, cache):
+    zenodo.publish(package)
+    with pytest.raises(ModelError, match=message):
         registry.download_model(INFO.id, accept_license="AGPL-3.0")
+    assert list((cache / INFO.id).iterdir()) == []
 
 
 @pytest.mark.parametrize("entry", [
-    {"key": "other.pt"}, {"checksum": "none"}, {"checksum": "md5:"}, {"size": 0}, {"size": 10**12},
+    {"key": "other.zip"}, {"checksum": "none"}, {"checksum": "md5:"}, {"size": 0}, {"size": 10**12},
 ])
 def test_unexpected_records_are_refused(entry, zenodo):
     zenodo.entry = {**zenodo.entry, **entry}
@@ -130,11 +155,18 @@ def test_missing_model_says_how_to_get_it():
 
 def test_custom_weights(tmp_path):
     path = tmp_path / "mine.pt"
-    path.write_bytes(WEIGHTS)
+    path.write_bytes(b"trained at home")
     model = registry.resolve_model(str(path))
-    assert (model.verified, model.license) == (False, None)
-    assert model.sha256 == hashlib.sha256(WEIGHTS).hexdigest()
+    assert (model.id, model.verified, model.license) == (None, False, None)
+    assert model.sha256 == hashlib.sha256(b"trained at home").hexdigest()
     with pytest.raises(ModelError, match="only loads registered"):
         registry.resolve_model(str(path), allow_custom=False)
     with pytest.raises(ModelError):
         registry.resolve_model("notes.txt")
+
+
+def test_an_official_file_downloaded_by_hand_is_recognised(tmp_path):
+    path = tmp_path / "renamed.pt"
+    path.write_bytes(WEIGHTS)
+    model = registry.resolve_model(str(path))
+    assert (model.id, model.verified, model.license) == (INFO.id, True, "AGPL-3.0")

@@ -89,6 +89,7 @@ the low-contrast image the 3 cores are missed, so core-shell sizes exist for 9 o
 | `none` | Sizes are in pixels |
 
 - Without a calibration Corpus refuses to measure in nanometres and says what to ask for.
+- Only white bars are detected. For a black one, mark both ends with `scale_line`.
 - A detected bar can never be marked as verified. After the researcher confirms it, pass its length
   as `scale_px`.
 - If the given length does not match any bar in the image, there is a warning and the given value
