@@ -7,8 +7,8 @@
 - Licence: ISC, as declared in its `package.json` (the repository has no separate licence file)
 
 Corpus started from this Electron and OpenCV program, which segments particles
-with thresholds, morphology and contours. `Diameter-Measurement.py` is still
-essentially the original file, and parts of `main.js` and `render.js` come from
+with thresholds, morphology and contours. `scripts/legacy/Diameter-Measurement.py` is
+still essentially the original file, and parts of `main.js` and `render.js` come from
 it. The segmentation in `corpus/` was rewritten later.
 
 ISC License

@@ -92,7 +92,7 @@ ignore = [
 "training/*" = ["B007", "B023", "B904", "B905", "C401", "C414", "F841"]
 "corpus_pipeline/*" = ["B007", "B023", "B904", "B905", "C401", "C414", "F841"]
 # Standalone legacy batch script, kept for reference and not used by the app.
-"Diameter-Measurement.py" = ["B007", "B905"]
+"scripts/legacy/Diameter-Measurement.py" = ["B007", "B905"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["corpus"]

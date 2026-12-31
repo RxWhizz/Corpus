@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-APP_DIR="$(dirname "$(readlink -f "$0")")"
+APP_DIR="$(dirname "$(dirname "$(readlink -f "$0")")")"
 cd "$APP_DIR"
 
 if [ -x "$APP_DIR/.venv/bin/python" ]; then
