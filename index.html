@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 
 <head>
     <title>Corpus</title>
@@ -16,11 +16,55 @@
         header {
             background: #ffffff;
             border-bottom: 1px solid #d9dee7;
-            padding: 18px 28px 14px;
+            padding: 14px 28px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+        }
+
+        .language-picker {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .language-picker label {
+            margin: 0;
+        }
+
+        .language-picker select {
+            width: auto;
+        }
+
+        /* The native control always speaks the language of the system. */
+        .file-picker {
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .file-picker input {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            border: 0;
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .file-picker button {
+            flex: none;
+        }
+
+        .file-picker span {
+            overflow-wrap: anywhere;
         }
 
         h1 {
-            margin: 0 0 14px;
+            margin: 0;
             font-size: 28px;
         }
 
@@ -279,214 +323,225 @@
 <body>
     <header>
         <h1>Corpus</h1>
+        <div class="language-picker">
+            <label for="languageSelect" data-i18n="app.language">Language</label>
+            <select id="languageSelect">
+                <option value="es" lang="es">Español</option>
+                <option value="en" lang="en">English</option>
+            </select>
+        </div>
     </header>
 
     <main>
         <section id="measurementPanel">
             <div class="section">
-                <h2>Medición de Partículas</h2>
+                <h2 data-i18n="panel.title">Particle measurement</h2>
                 <div class="measurement-help" id="measurementHint"></div>
                 <div class="workflow-steps">
-                    <div class="workflow-step">1. Imagen</div>
-                    <div class="workflow-step">2. Tipo de muestra</div>
-                    <div class="workflow-step">3. Escala</div>
-                    <div class="workflow-step">4. Procesar y revisar</div>
+                    <div class="workflow-step" data-i18n="step.image">1. Image</div>
+                    <div class="workflow-step" data-i18n="step.sample">2. Sample type</div>
+                    <div class="workflow-step" data-i18n="step.scale">3. Scale</div>
+                    <div class="workflow-step" data-i18n="step.process">4. Process and review</div>
                 </div>
                 <div class="grid">
                     <div>
-                        <label for="uiMode">Flujo de trabajo</label>
+                        <label for="uiMode" data-i18n="field.uiMode">Workflow</label>
                         <select id="uiMode">
-                            <option value="easy">Easy: básico y guiado</option>
-                            <option value="advanced">Advanced: filtros y segmentación</option>
+                            <option value="easy" data-i18n="option.easy">Easy: basic and guided</option>
+                            <option value="advanced" data-i18n="option.advanced">Advanced: all settings</option>
                         </select>
                     </div>
                     <div>
-                        <label for="imageInput">Imagen</label>
-                        <input type="file" id="imageInput" accept="image/*,.tif,.tiff">
+                        <label for="imageInput" data-i18n="field.image">Image</label>
+                        <div class="file-picker">
+                            <input type="file" id="imageInput" accept="image/*,.tif,.tiff" tabindex="-1">
+                            <button id="chooseImageButton" type="button" class="secondary" data-i18n="image.choose">Choose image…</button>
+                            <span id="imageFileName" class="muted" data-i18n="image.none">No image chosen</span>
+                        </div>
                     </div>
                     <div>
-                        <label for="shapePreset">1. Forma</label>
+                        <label for="shapePreset" data-i18n="field.shape">1. Shape</label>
                         <select id="shapePreset">
-                            <option value="spheres">Esferas núcleo-corteza</option>
-                            <option value="pellets">Pellets / varillas núcleo-corteza</option>
-                            <option value="decorated">Nanopartículas decoradas</option>
-                            <option value="generic">Partículas genéricas</option>
+                            <option value="spheres" data-i18n="option.spheres">Core-shell spheres</option>
+                            <option value="pellets" data-i18n="option.pellets">Core-shell pellets or rods</option>
+                            <option value="decorated" data-i18n="option.decorated">Decorated nanoparticles</option>
+                            <option value="generic" data-i18n="option.generic">Generic particles</option>
                         </select>
                     </div>
                     <div>
-                        <label for="measurementMode">2. Qué medir</label>
+                        <label for="measurementMode" data-i18n="field.measure">2. What to measure</label>
                         <select id="measurementMode">
-                            <option value="both">Medir ambos por separado</option>
-                            <option value="au">Medir decoraciones Au</option>
-                            <option value="sio2">Medir portadores SiO2</option>
+                            <option value="both" data-i18n="option.both">Measure both separately</option>
+                            <option value="au" data-i18n="option.au">Measure Au decorations</option>
+                            <option value="sio2" data-i18n="option.sio2">Measure SiO2 carriers</option>
                         </select>
                     </div>
                     <div>
-                        <label for="scale">3. Longitud de escala (nm)</label>
+                        <label for="scale" data-i18n="field.scale">3. Scale length (nm)</label>
                         <input type="number" id="scale" min="0" step="0.0001">
-                        <div class="muted">Número impreso junto a la barra de escala, p.ej. 50.</div>
+                        <div class="muted" data-i18n="help.scale">Number printed next to the scale bar, e.g. 50.</div>
                     </div>
                     <div>
-                        <label for="Count">Bin decoración (nm)</label>
+                        <label for="Count" data-i18n="field.binDecoration">Bin width, decoration (nm)</label>
                         <input type="number" id="Count" min="0" step="0.0001" placeholder="auto">
-                        <label for="CountCarrier">Bin portador (nm)</label>
+                        <label for="CountCarrier" data-i18n="field.binCarrier">Bin width, carrier (nm)</label>
                         <input type="number" id="CountCarrier" min="0" step="0.0001" placeholder="auto">
                     </div>
                     <div>
-                        <label for="manualScalePx">Longitud manual de barra (px)</label>
-                        <input type="number" id="manualScalePx" min="0" step="0.0001" placeholder="opcional">
-                        <div class="muted">Dejar vacío si la detección automática es correcta.</div>
+                        <label for="manualScalePx" data-i18n="field.manualScalePx">Manual scale bar length (px)</label>
+                        <input type="number" id="manualScalePx" min="0" step="0.0001" placeholder="optional" data-i18n-placeholder="placeholder.optional">
+                        <div class="muted" data-i18n="help.manualScalePx">Leave it empty if the automatic detection is correct.</div>
                     </div>
                     <div class="inline-check">
                         <input type="checkbox" id="excludeEdges" checked>
-                        <label for="excludeEdges">Excluir partículas en el borde</label>
+                        <label for="excludeEdges" data-i18n="field.excludeEdges">Exclude particles at the edge</label>
                     </div>
                     <div>
-                        <label for="segmentationBackend">Motor de segmentación</label>
+                        <label for="segmentationBackend" data-i18n="field.backend">Segmentation engine</label>
                         <select id="segmentationBackend">
-                            <option value="classical">Clásico (OpenCV)</option>
-                            <option value="ai">IA (YOLO-seg · requiere revisión)</option>
-                            <option value="hybrid">Híbrido (YOLO + respaldo clásico)</option>
+                            <option value="classical" data-i18n="option.classical">Classical (OpenCV)</option>
+                            <option value="ai" data-i18n="option.ai">AI (YOLO-seg · needs review)</option>
+                            <option value="hybrid" data-i18n="option.hybrid">Hybrid (YOLO + classical fallback)</option>
                         </select>
                     </div>
                 </div>
                 <div id="aiModelControls" class="grid" style="display:none; margin-top: 10px; padding-top: 10px; border-top: 1px solid #e1e6ef;">
                     <div>
-                        <label for="aiModelSelect">Pesos YOLO-seg detectados (.pt)</label>
+                        <label for="aiModelSelect" data-i18n="field.modelSelect">YOLO-seg weights found (.pt)</label>
                         <select id="aiModelSelect">
-                            <option value="">(Seleccionar o buscar archivo .pt)</option>
+                            <option value="" data-i18n="option.noModel">(Select or browse for a .pt file)</option>
                         </select>
                     </div>
                     <div>
-                        <label for="aiModelPath">Ruta de pesos (.pt)</label>
+                        <label for="aiModelPath" data-i18n="field.modelPath">Path to the weights (.pt)</label>
                         <input type="text" id="aiModelPath" placeholder="data/models/best.pt">
                     </div>
                     <div>
                         <label>&nbsp;</label>
-                        <button id="browseAiModelButton" type="button" class="secondary">Buscar .pt…</button>
+                        <button id="browseAiModelButton" type="button" class="secondary" data-i18n="button.browseModel">Browse for .pt…</button>
                     </div>
-                    <div class="muted">Los límites de tamaño y forma que trae cada tipo de muestra no se aplican a la IA. Solo cuentan los que cambies tú en Advanced.</div>
+                    <div class="muted" data-i18n="help.aiLimits">The size and shape limits that come with each sample type do not apply to the AI. Only those you change in the advanced workflow count.</div>
                 </div>
                 <details class="advanced-settings advanced-only">
-                    <summary>Particle Filters</summary>
+                    <summary data-i18n="group.filters">Particle filters</summary>
                     <div class="grid">
                         <div>
-                            <label for="auMinRadius">Radio mín. Au/Núcleo (nm)</label>
+                            <label for="auMinRadius" data-i18n="field.auMin">Min. radius Au/Core (nm)</label>
                             <input type="number" id="auMinRadius" min="0" step="0.0001">
                         </div>
                         <div>
-                            <label for="auMaxRadius">Radio máx. Au/Núcleo (nm)</label>
+                            <label for="auMaxRadius" data-i18n="field.auMax">Max. radius Au/Core (nm)</label>
                             <input type="number" id="auMaxRadius" min="0" step="0.0001">
                         </div>
                         <div>
-                            <label for="sio2MinRadius">Radio mín. SiO2/Exterior (nm)</label>
+                            <label for="sio2MinRadius" data-i18n="field.sio2Min">Min. radius SiO2/Outer (nm)</label>
                             <input type="number" id="sio2MinRadius" min="0" step="0.0001">
                         </div>
                         <div>
-                            <label for="sio2MaxRadius">Radio máx. SiO2/Exterior (nm)</label>
+                            <label for="sio2MaxRadius" data-i18n="field.sio2Max">Max. radius SiO2/Outer (nm)</label>
                             <input type="number" id="sio2MaxRadius" min="0" step="0.0001">
                         </div>
                         <div class="inline-check">
                             <input type="checkbox" id="watershed">
-                            <label for="watershed">Split touching round particles</label>
+                            <label for="watershed" data-i18n="field.watershed">Split touching round particles</label>
                         </div>
                         <div class="inline-check">
                             <input type="checkbox" id="includeHoles">
-                            <label for="includeHoles">Incluir huecos internos</label>
+                            <label for="includeHoles" data-i18n="field.includeHoles">Include inner holes</label>
                         </div>
                         <div>
-                            <label for="minCircularity">Circularidad mínima</label>
+                            <label for="minCircularity" data-i18n="field.minCircularity">Minimum circularity</label>
                             <input type="number" id="minCircularity" min="0" max="1" step="0.01">
                         </div>
                         <div>
-                            <label for="maxCircularity">Circularidad máxima</label>
+                            <label for="maxCircularity" data-i18n="field.maxCircularity">Maximum circularity</label>
                             <input type="number" id="maxCircularity" min="0" max="1" step="0.01">
                         </div>
                         <div>
-                            <label for="minElongation">Elongación mínima</label>
+                            <label for="minElongation" data-i18n="field.minElongation">Minimum elongation</label>
                             <input type="number" id="minElongation" min="1" step="0.01">
                         </div>
                         <div>
-                            <label for="maxElongation">Elongación máxima</label>
+                            <label for="maxElongation" data-i18n="field.maxElongation">Maximum elongation</label>
                             <input type="number" id="maxElongation" min="1" step="0.01">
                         </div>
                     </div>
                 </details>
                 <details class="advanced-settings advanced-only">
-                    <summary>Segmentation Assist</summary>
+                    <summary data-i18n="group.segmentation">Segmentation aids</summary>
                     <div class="grid">
                         <div>
-                            <label for="contrastStrategy">Estrategia de contraste</label>
+                            <label for="contrastStrategy" data-i18n="field.contrast">Contrast strategy</label>
                             <select id="contrastStrategy">
-                                <option value="dark_particles">Dark particles on bright background</option>
-                                <option value="bright_shells">Bright shells / low contrast carrier</option>
-                                <option value="manual_gray_range">Manual gray range</option>
+                                <option value="dark_particles" data-i18n="option.darkParticles">Dark particles on a bright background</option>
+                                <option value="bright_shells" data-i18n="option.brightShells">Bright shells or low-contrast carrier</option>
+                                <option value="manual_gray_range" data-i18n="option.manualGray">Manual gray range</option>
                             </select>
                         </div>
                         <div>
-                            <label for="manualThresholdMin">Gray mínimo</label>
+                            <label for="manualThresholdMin" data-i18n="field.grayMin">Minimum gray</label>
                             <input type="number" id="manualThresholdMin" min="0" max="255" step="1">
                         </div>
                         <div>
-                            <label for="manualThresholdMax">Gray máximo</label>
+                            <label for="manualThresholdMax" data-i18n="field.grayMax">Maximum gray</label>
                             <input type="number" id="manualThresholdMax" min="0" max="255" step="1">
                         </div>
                         <div>
-                            <label for="reviewView">Review View</label>
+                            <label for="reviewView" data-i18n="field.reviewView">Review view</label>
                             <select id="reviewView">
-                                <option value="overlay">Overlay outlines</option>
-                                <option value="numbered">Numbered objects</option>
+                                <option value="overlay" data-i18n="option.overlay">Overlaid outlines</option>
+                                <option value="numbered" data-i18n="option.numbered">Numbered objects</option>
                             </select>
                         </div>
                         <div>
-                            <label for="aiConfidence">Confianza mínima IA</label>
+                            <label for="aiConfidence" data-i18n="field.aiConfidence">Minimum AI confidence</label>
                             <input type="number" id="aiConfidence" min="0.01" max="0.99" step="0.05" value="0.25">
                         </div>
                         <div>
-                            <label for="cleanupOpeningFraction">Apertura de limpieza (fracción D)</label>
+                            <label for="cleanupOpeningFraction" data-i18n="field.cleanupOpening">Cleanup opening (fraction of the diameter)</label>
                             <input type="number" id="cleanupOpeningFraction" min="0" max="0.95" step="0.05" value="0.20">
                         </div>
                         <div class="inline-check">
                             <input type="checkbox" id="applyMaskCleanup" checked>
-                            <label for="applyMaskCleanup">Aplicar clean_instance_mask (quitar fragmentos/puentes)</label>
+                            <label for="applyMaskCleanup" data-i18n="field.maskCleanup">Clean the masks (remove fragments and bridges)</label>
                         </div>
                         <div class="inline-check">
                             <input type="checkbox" id="autoImageSize" checked>
-                            <label for="autoImageSize">Tamaño automático (evita bordes cortados en partículas grandes)</label>
+                            <label for="autoImageSize" data-i18n="field.autoImageSize">Automatic size (avoids cut edges on large particles)</label>
                         </div>
                     </div>
                 </details>
                 <div class="actions">
-                    <button id="processButton">Procesar imagen</button>
-                    <button id="recommendedSettingsButton" class="secondary">Restaurar configuración</button>
+                    <button id="processButton" data-i18n="button.process">Process image</button>
+                    <button id="recommendedSettingsButton" class="secondary" data-i18n="button.restore">Restore settings</button>
                 </div>
                 <div class="scale-tool" id="scaleTool">
-                    <h3>Línea de escala manual</h3>
-                    <div class="muted">Haz click en los dos extremos de la barra de escala impresa. Rellena la longitud en px automáticamente.</div>
+                    <h3 data-i18n="scaleLine.title">Manual scale line</h3>
+                    <div class="muted" data-i18n="scaleLine.help">Click both ends of the printed scale bar. The length in px is filled in for you.</div>
                     <div class="actions">
-                        <button id="markScaleLineButton" class="secondary">Marcar barra de escala</button>
-                        <button id="clearScaleLineButton" class="secondary">Limpiar barra de escala</button>
+                        <button id="markScaleLineButton" class="secondary" data-i18n="scaleLine.mark">Mark scale bar</button>
+                        <button id="clearScaleLineButton" class="secondary" data-i18n="scaleLine.clear">Clear scale bar</button>
                     </div>
                     <div class="scale-canvas-wrap">
                         <canvas id="scaleCanvas"></canvas>
                     </div>
-                    <div class="scale-readout" id="scaleLineStatus">Sin línea de escala marcada.</div>
+                    <div class="scale-readout" id="scaleLineStatus" data-i18n="scaleLine.none">No scale line marked.</div>
                 </div>
             </div>
 
             <div class="section">
                 <div id="manualMeasureBar" style="display:none;margin-bottom:10px;align-items:center;gap:12px;flex-wrap:wrap">
-                    <button id="manualMeasureBtn" class="secondary">Medición manual</button>
+                    <button id="manualMeasureBtn" class="secondary" data-i18n="manual.start">Manual measurement</button>
                     <span id="manualMeasureStatus" style="font-size:13px;color:#555"></span>
                     <span id="manualMeasureResult" style="font-size:14px;font-weight:700;color:#1456a0"></span>
                     <span id="manualMeasureAddArea" style="display:none;align-items:center;gap:8px">
                         <select id="manualMeasureClass" style="padding:4px 8px;border:1px solid #c7ced9;border-radius:6px;font:inherit">
-                            <option value="Au_decorations">Decoración Au</option>
-                            <option value="SiO2_carrier">Portador SiO2</option>
+                            <option value="Au_decorations" data-i18n="manual.classAu">Au decoration</option>
+                            <option value="SiO2_carrier" data-i18n="manual.classSio2">SiO2 carrier</option>
                         </select>
-                        <button id="manualMeasureAdd" style="padding:5px 14px">Agregar</button>
+                        <button id="manualMeasureAdd" style="padding:5px 14px" data-i18n="manual.add">Add</button>
                     </span>
-                    <button id="manualMeasureClear" class="secondary" style="font-size:12px;padding:4px 10px">Limpiar</button>
+                    <button id="manualMeasureClear" class="secondary" style="font-size:12px;padding:4px 10px" data-i18n="manual.clear">Clear</button>
                 </div>
                 <div id="result"></div>
                 <div id="measurementSummary" class="status-strip"></div>
@@ -499,9 +554,9 @@
 
     <div id="particleMenu">
         <div class="pm-id" id="particleMenuLabel"></div>
-        <button id="pmEditBtn">Editar</button>
-        <button id="pmRejectBtn" class="danger">Rechazar</button>
-        <button id="pmCloseBtn" class="secondary">Cerrar</button>
+        <button id="pmEditBtn" data-i18n="action.edit">Edit</button>
+        <button id="pmRejectBtn" class="danger" data-i18n="action.reject">Reject</button>
+        <button id="pmCloseBtn" class="secondary" data-i18n="action.close">Close</button>
     </div>
     <script src="render.js"></script>
 </body>

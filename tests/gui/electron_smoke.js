@@ -47,10 +47,11 @@ function launchOptions() {
     CORPUS_OPEN_DEVTOOLS: '0',
     CORPUS_QA_SAVE_DIALOG_DIR: qaDir,
   };
+  // A profile of its own: the test starts without a saved language and leaves the user's alone.
+  const args = [`--user-data-dir=${path.join(qaDir, 'profile')}`];
   if (!packagedApp) {
-    return { executablePath: require('electron'), args: ['.'], cwd: repoRoot, env };
+    return { executablePath: require('electron'), args: [...args, '.'], cwd: repoRoot, env };
   }
-  const args = [];
   if (process.platform === 'linux') {
     // Keep the results out of the real home folder. The sandbox helper of an
     // unpacked build is not setuid root, so Chromium would refuse to start.
@@ -112,7 +113,13 @@ async function run() {
     assertOk((await app.windows()).length === 1, 'DevTools or extra windows opened unexpectedly');
     report.checks.push('app opened with one window');
 
+    const first = await page.evaluate(() => ({ system: navigator.language, shown: languageSelect.value }));
+    assert.strictEqual(first.shown, /^es\b/i.test(first.system) ? 'es' : 'en', 'the first language is not the one of the system');
+    await page.selectOption('#languageSelect', 'es');
+    report.checks.push(`opened in ${first.shown} on a ${first.system} system`);
+
     await page.locator('#imageInput').setInputFiles(imagePath);
+    assert.strictEqual(await page.locator('#imageFileName').textContent(), path.basename(imagePath));
     // The settings of the quick start in the README, which hold for small
     // differences in the scale; the guided presets are borderline for this image.
     await page.selectOption('#uiMode', 'advanced');
@@ -180,21 +187,62 @@ async function run() {
     await page.screenshot({ path: path.join(qaDir, 'particle-measurement-result.png'), fullPage: true });
     report.checks.push('result screenshot captured');
 
-    await page.click('text=Exportar CSV');
+    const resultTexts = () => page.evaluate(() => ({
+      summary: measurementSummary.textContent,
+      details: measurementDetails.textContent,
+      charts: charts.map((chart) => {
+        const { title, legend, series } = chart.getOption();
+        return { title: title[0].text, legend: legend[0].data, series: series.map((row) => row.name) };
+      }),
+      cells: [...measurementDetails.querySelectorAll('tbody')[0].rows].map((row) => (
+        [0, 2, 3, 4, 5, 6].map((column) => row.cells[column].textContent)
+      )),
+    }));
+    const spanish = await resultTexts();
+    const savedBefore = fs.readFileSync(measurementsPath);
+
+    // A row being edited keeps what was typed when the language changes.
+    await page.locator('#measurementDetails button', { hasText: 'Editar' }).first().click();
+    await page.locator('[id^="edit-inner-"]').fill('12.5');
+    await page.selectOption('#languageSelect', 'en');
+    assert.strictEqual(await page.locator('[id^="edit-inner-"]').inputValue(), '12.5', 'the edit was lost');
+    await page.locator('#measurementDetails button', { hasText: 'Cancel' }).click();
+
+    const english = await resultTexts();
+    assertOk(english.summary.includes('paired objects') && !english.summary.includes('objetos'), 'the summary is not in English');
+    assertOk(english.details.includes('Measurement review'), 'the table is not in English');
+    assert.deepStrictEqual(english.cells, spanish.cells, 'the measured values changed with the language');
+    assert.strictEqual(english.charts.length, spanish.charts.length);
+    assertOk(english.charts[0].title.includes('size distribution'), 'the charts are not in English');
+    for (const chart of [...spanish.charts, ...english.charts]) {
+      assert.deepStrictEqual(chart.legend, chart.series, 'the legend does not match the series');
+    }
+    assertOk(savedBefore.equals(fs.readFileSync(measurementsPath)), 'changing the language rewrote measurements.json');
+    const leftovers = await page.evaluate(() => document.body.innerText.replace('Español', '').match(/\S*[áéíóúñ¿¡]\S*/g));
+    assert.strictEqual(leftovers, null, `texts left in Spanish: ${leftovers}`);
+    await page.screenshot({ path: path.join(qaDir, 'particle-measurement-result-en.png'), fullPage: true });
+    report.checks.push('interface changed to English with the results on screen');
+
+    await page.click('text=Export CSV');
     await page.waitForTimeout(500);
     const csvPath = path.join(qaDir, 'measurements.csv');
     assertOk(fs.existsSync(csvPath), 'CSV export was not written');
     assertOk(fs.statSync(csvPath).size > 100, 'CSV export is unexpectedly small');
     report.checks.push('CSV export written');
 
-    const chartExportButtons = page.locator('button', { hasText: 'Exportar PNG' });
+    const chartExportButtons = page.locator('button', { hasText: 'Export PNG' });
     const pngButtons = await chartExportButtons.count();
     assertOk(pngButtons > 0, 'no chart PNG export buttons found');
     await chartExportButtons.first().click();
     await page.waitForTimeout(500);
     const pngs = fs.readdirSync(qaDir).filter((name) => name.toLowerCase().endsWith('.png'));
-    assertOk(pngs.length >= 2, 'expected screenshot and exported chart PNG');
+    assertOk(pngs.length >= 3, 'expected two screenshots and the exported chart PNG');
     report.checks.push('chart PNG export written');
+
+    await page.reload();
+    await page.waitForSelector('#imageInput', { state: 'attached' });
+    assert.strictEqual(await page.locator('#languageSelect').inputValue(), 'en', 'the language was not remembered');
+    report.checks.push('language remembered');
 
     report.ok = true;
   } catch (error) {

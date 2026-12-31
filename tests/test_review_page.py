@@ -13,7 +13,9 @@ const saved=[],els={};
 const stub=()=>({style:{},classList:{toggle(){}},setAttribute(){},append(){},replaceChildren(){},
   getScreenCTM:()=>({a:1,inverse:()=>({})}),textContent:''});
 globalThis.window=globalThis;
-globalThis.document={getElementById:id=>els[id]??=stub(),createElementNS:stub,querySelectorAll:()=>[]};
+Object.defineProperty(globalThis,'localStorage',{value:{getItem:()=>'%s',setItem(){}}});
+Object.defineProperty(globalThis,'navigator',{value:{language:'en-US'}});
+globalThis.document={documentElement:{},getElementById:id=>els[id]??=stub(),createElementNS:stub,querySelectorAll:()=>[]};
 globalThis.DOMPoint=class{constructor(x,y){this.x=x;this.y=y}matrixTransform(){return this}};
 globalThis.Image=class{constructor(){this.dataset={}}set src(_){this.naturalWidth=this.naturalHeight=100;this.onload&&this.onload()}};
 const square=(label,a,b)=>({label,points:[[a,a],[b,a],[b,b],[a,b]]});
@@ -29,12 +31,12 @@ console.log(JSON.stringify({saved:saved.map(s=>[s.id,s.polygons.map(p=>p.label)]
 TRIANGLE = "[60,60],[90,60],[90,90]"
 
 
-def run(steps):
+def run(steps, language="es"):
     if not shutil.which("node"):
         pytest.skip("node is not installed")
     script = PAGE.read_text(encoding="utf-8").split("<script>")[1].split("</script>")[0]
     done = subprocess.run(
-        ["node", "-"], input=HARNESS % (script, steps), capture_output=True, text=True, timeout=30, check=False
+        ["node", "-"], input=HARNESS % (language, script, steps), capture_output=True, text=True, timeout=30, check=False
     )
     assert done.returncode == 0, done.stderr
     return json.loads(done.stdout)
@@ -50,6 +52,19 @@ def test_a_drawing_with_too_few_points_blocks_saving_and_says_so():
     result = run("key('1');shape([60,60],[90,60]);await key('a')")
     assert result["saved"] == []
     assert "3 puntos" in result["message"]
+
+
+def test_the_page_speaks_english_and_saves_the_same():
+    steps = f"key('1');shape({TRIANGLE});key('2');shape({TRIANGLE});await key('a')"
+    spanish, english = run(steps, "es"), run(steps, "en")
+    assert "Guardada (núcleos: 2" in spanish["message"]
+    assert "Saved (cores: 2" in english["message"]
+    assert english["saved"] == spanish["saved"]
+
+
+def test_changing_the_language_rewrites_the_message_on_screen():
+    result = run("key('1');shape([60,60],[90,60]);key('a');els.lang.value='en';els.lang.blur=()=>{};els.lang.onchange()")
+    assert "at least 3 points" in result["message"]
 
 
 def test_an_unpaired_outline_needs_a_second_approval():

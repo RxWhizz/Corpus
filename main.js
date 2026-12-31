@@ -259,7 +259,12 @@ ipcMain.on('process-image', async (event, {
   try {
     result = await runPython('measurement_modes.py', args, resultsDir());
   } catch (error) {
-    result = { ok: false, message: `No se pudo crear la carpeta de resultados: ${error.message}` };
+    result = {
+      ok: false,
+      message: `The results folder could not be created: ${error.message}`,
+      messageKey: 'error.resultsDir',
+      detail: error.message
+    };
   }
 
   if (result.ok) {
@@ -326,11 +331,11 @@ ipcMain.handle('list-ai-models', async () => {
   ]);
 });
 
-ipcMain.handle('show-open-model-dialog', async () => {
+ipcMain.handle('show-open-model-dialog', async (_event, { title, filterName }) => {
   const result = await dialog.showOpenDialog({
-    title: 'Seleccionar pesos YOLO-seg (.pt)',
+    title,
     properties: ['openFile'],
-    filters: [{ name: 'PyTorch / YOLO weights', extensions: ['pt'] }]
+    filters: [{ name: filterName, extensions: ['pt'] }]
   });
   return result.canceled || !result.filePaths.length ? null : result.filePaths[0];
 });

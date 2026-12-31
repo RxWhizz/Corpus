@@ -6,6 +6,13 @@ All notable changes to Corpus are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **The interface is now in Spanish and English.** A selector in the header changes the language at
+  once, also with results on screen, and the choice is remembered. The first time it follows the
+  system: Spanish if the system is in Spanish, English otherwise. The page to review proposed masks
+  has the same selector. Files, column names and measured values do not depend on the language.
+
 ### Changed
 
 - **Tidier repository root.** `build-ubuntu.sh` and `corpus-launch.sh` are now in `scripts/`,
@@ -16,6 +23,12 @@ All notable changes to Corpus are documented here. The format follows
 
 - **The Corpus Builder tab.** The application now only measures particles. The same steps still run
   from the command line, see `corpus_pipeline/README.md`.
+
+### Fixed
+
+- The histograms of outer diameter, outer axes and shell thickness use the bin width of the carrier.
+  They were using the one of the decoration. Measured values do not change.
+- The Gaussian fit appears in the legend of the charts.
 
 ### Pending
 

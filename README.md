@@ -122,16 +122,16 @@ measurements.
 ## Quick start
 
 The repository includes six synthetic images with known dimensions, so you can
-try it without your own data. The interface is in Spanish; its labels are given
-as they appear on screen.
+try it without your own data. The interface is in English and Spanish: change
+it with the selector in the header.
 
-1. In **Medición de Partículas**, set **Flujo de trabajo** to *Advanced*.
+1. Set **Workflow** to *Advanced*.
 2. Load `Examples/demo_dataset/images/demo_001_core_shell_spheres.png`.
-3. Set **1. Forma** to *Esferas núcleo-corteza* and **3. Longitud de escala (nm)** to `100`.
-4. Under **Particle Filters**, set the core radius (*Au/Núcleo*) from `5` to `40` nm and the
-   outer radius (*SiO2/Exterior*) from `30` to `90` nm.
-5. Click **Marcar barra de escala** and mark both ends of the white bar.
-6. Process the image, review the table and export it with **Exportar CSV**.
+3. Set **1. Shape** to *Core-shell spheres* and **3. Scale length (nm)** to `100`.
+4. Under **Particle filters**, set the core radius (*Au/Core*) from `5` to `40` nm and the
+   outer radius (*SiO2/Outer*) from `30` to `90` nm.
+5. Click **Mark scale bar** and mark both ends of the white bar.
+6. Process the image, review the table and export it with **Export CSV**.
 
 The same measurement from the command line, with the Python of `.venv`:
 
@@ -296,7 +296,7 @@ npm run qa:gui                      # drive the application with the demo image
 | `corpus/` | Calibration, segmentation, measurement, metrology, review and validation |
 | `corpus/api.py`, `corpus/cli.py`, `corpus/mcp/` | Python API, `corpus` command and MCP server |
 | `measurement_modes.py` | Command-line measurement, also used by the application |
-| `main.js`, `render.js`, `index.html` | Electron application |
+| `main.js`, `render.js`, `index.html`, `i18n.js` | Electron application and its texts in both languages |
 | `corpus_pipeline/`, `training/` | Dataset curation, training and evaluation |
 | `tests/` | Test suite |
 | `scripts/` | Demo data generators, Ubuntu build and launcher; `scripts/legacy/` keeps unused originals |
