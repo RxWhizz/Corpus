@@ -55,7 +55,7 @@ python training\fetch_training_assets.py seed-sources
 After extracting embedded PDF images, triage them before CVAT curation:
 
 ```powershell
-Copy-Item sources.example.csv sources.csv
+Copy-Item configs\sources.example.csv sources.csv
 python training\ingest_sources.py --sources sources.csv --out data\external\papers
 python training\extract_paper_figures.py --batch data\external\papers --out data\interim\figures\pdf_extracted
 python training\triage_pdf_figures.py --input data\interim\figures\pdf_extracted --out data\interim\figures\triaged --clean
@@ -78,8 +78,8 @@ Current pipeline state, with a concrete next action:
 npm.cmd run training:readiness
 ```
 
-To download open-access PDFs from a list of sources, copy `sources.example.csv` to
-`sources.csv`, edit it and run:
+To download open-access PDFs from a list of sources, copy
+`configs/sources.example.csv` to `sources.csv`, edit it and run:
 
 ```powershell
 npm.cmd run training:ingest-sources

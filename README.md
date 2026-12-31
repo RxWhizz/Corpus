@@ -298,7 +298,10 @@ npm run qa:gui                      # drive the application with the demo image
 | `measurement_modes.py` | Command-line measurement, also used by the application |
 | `main.js`, `render.js`, `index.html` | Electron application |
 | `corpus_pipeline/`, `training/` | Dataset curation, training and evaluation |
-| `tests/`, `scripts/` | Test suite and demo data generators |
+| `tests/` | Test suite |
+| `scripts/` | Demo data generators, Ubuntu build and launcher; `scripts/legacy/` keeps unused originals |
+| `configs/` | Training settings, article lists and the image split |
+| `docs/archive/` | Original project plans and old screenshots |
 
 Bug reports, suggestions and contributions are welcome. See
 [how to contribute](CONTRIBUTING.md), [where to get help](SUPPORT.md) and the

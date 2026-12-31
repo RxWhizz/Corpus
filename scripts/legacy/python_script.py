@@ -8,7 +8,7 @@ def main():
         print("Usage: python_script.py image_path min_radius max_radius scale", file=sys.stderr)
         raise SystemExit(1)
 
-    script = Path(__file__).with_name("measurement_modes.py")
+    script = Path(__file__).resolve().parents[2] / "measurement_modes.py"
     command = [
         sys.executable,
         str(script),

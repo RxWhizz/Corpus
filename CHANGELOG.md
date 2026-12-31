@@ -6,6 +6,12 @@ All notable changes to Corpus are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Tidier repository root.** `build-ubuntu.sh` and `corpus-launch.sh` are now in `scripts/`,
+  `sources.example.csv` in `configs/`, the unused `Diameter-Measurement.py` and `python_script.py`
+  in `scripts/legacy/`, and the original plans and screenshots in `docs/archive/`.
+
 ### Pending
 
 - Run the pilot validation against expert manual/ImageJ measurements on real
