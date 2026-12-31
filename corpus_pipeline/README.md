@@ -1,10 +1,10 @@
 # Corpus Pipeline
 
-This pipeline is driven from the Electron `Corpus Builder` tab. It keeps a public-corpus bias: sources without a clear reusable license are rejected by default.
+This pipeline runs from the command line. The application no longer has a tab for it. It keeps a public-corpus bias: sources without a clear reusable license are rejected by default.
 
 ## Phase 2 Scraper
 
-The scraper is centralized in `scraper.py`. The older entrypoints remain as GUI-compatible wrappers:
+The scraper is centralized in `scraper.py`. The older entrypoints remain as wrappers:
 
 - `search_sources.py` -> `scraper.py validate`
 - `download_sources.py` -> `scraper.py download`
@@ -20,16 +20,17 @@ Supported adapters:
 - generic HTML with detectable public license
 - direct images only when already attached to an accepted source
 
-## GUI Flow
+## Workflow
 
-1. Add DOI or URL candidates in `Sources`.
-2. Click `Search / Validate Sources`.
-3. Click `Download Accepted`.
-4. Click `Extract Figures`.
-5. Review each image in `Curate` and mark it `Accept`, `Reject`, or `Needs Review`.
-6. Enter manual scale data in `Calibrate`.
-7. Enrich, edit, validate, and hash records in `Metadata`.
-8. Export `COCO`, `YOLO-seg`, and the audit report.
+1. Validate DOI or URL candidates: `search_sources.py --sources "..."`.
+2. Download the accepted ones: `download_sources.py`.
+3. Extract their figures: `extract_figures.py`.
+4. Review each image: `curate_images.py --image-id ID --status accepted` (or `rejected`, `needs_review`).
+5. Record the manual scale: `calibrate_images.py --image-id ID --scale-nm 50 --scale-px 212 --method manual`.
+6. Enrich, edit, validate and hash records: `metadata.py` (see [Metadata Commands](#metadata-commands)).
+7. Export: `export_dataset.py --coco`, `--yolo` or `--audit`.
+
+`status.py` reports the current state of the corpus.
 
 ## Files
 
@@ -64,4 +65,4 @@ python corpus_pipeline\scraper.py audit
 - `metadata.py enrich-source`: enriches source metadata from Zenodo API or HTML meta tags.
 - `metadata.py hash-images`: calculates SHA256 hashes for extracted images.
 - `metadata.py validate-metadata`: updates metadata status and writes `reports/metadata_audit.md`.
-- `metadata.py update-source` / `update-image`: used by the GUI to save manual edits.
+- `metadata.py update-source` / `update-image`: save manual edits.

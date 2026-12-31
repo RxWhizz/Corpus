@@ -12,6 +12,11 @@ All notable changes to Corpus are documented here. The format follows
   `sources.example.csv` in `configs/`, the unused `Diameter-Measurement.py` and `python_script.py`
   in `scripts/legacy/`, and the original plans and screenshots in `docs/archive/`.
 
+### Removed
+
+- **The Corpus Builder tab.** The application now only measures particles. The same steps still run
+  from the command line, see `corpus_pipeline/README.md`.
+
 ### Pending
 
 - Run the pilot validation against expert manual/ImageJ measurements on real

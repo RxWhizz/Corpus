@@ -37,7 +37,7 @@ These may help as near-domain negatives or future transfer material, but should 
 - Do not include the PDFs in Git.
 - Do not include extracted figures in a public bundle until license is verified.
 - Use local PDFs as `private_training` or manual review candidates by default.
-- Extract candidate figures into `data/interim/figures/` or another ignored folder, then curate in Corpus Builder.
+- Extract candidate figures into `data/interim/figures/` or another ignored folder, then curate with `corpus_pipeline/curate_images.py`.
 - Keep `training/seed_sources.json` as the machine-readable source inventory.
 
 ## Useful Commands

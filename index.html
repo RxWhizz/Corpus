@@ -24,36 +24,8 @@
             font-size: 28px;
         }
 
-        .tabs {
-            display: flex;
-            gap: 8px;
-        }
-
-        .tab-button {
-            border: 1px solid #c7ced9;
-            background: #f6f7f9;
-            padding: 10px 14px;
-            border-radius: 6px;
-            cursor: pointer;
-            font-weight: 600;
-        }
-
-        .tab-button.active {
-            background: #1456a0;
-            border-color: #1456a0;
-            color: #ffffff;
-        }
-
         main {
             padding: 22px 28px 40px;
-        }
-
-        .panel {
-            display: none;
-        }
-
-        .panel.active {
-            display: block;
         }
 
         .section {
@@ -157,44 +129,7 @@
             font-size: 22px;
         }
 
-        .gallery {
-            display: grid;
-            grid-template-columns: 280px 1fr;
-            gap: 14px;
-        }
-
-        .image-list {
-            max-height: 430px;
-            overflow: auto;
-            border: 1px solid #d9dee7;
-            border-radius: 6px;
-        }
-
-        .image-item {
-            border: 0;
-            border-bottom: 1px solid #e1e6ef;
-            background: #ffffff;
-            color: #17202a;
-            width: 100%;
-            border-radius: 0;
-            text-align: left;
-            padding: 9px;
-            font-weight: 400;
-        }
-
-        .image-item.active {
-            background: #eaf2ff;
-        }
-
-        .preview {
-            min-height: 360px;
-            border: 1px solid #d9dee7;
-            border-radius: 6px;
-            padding: 10px;
-            background: #fbfcfe;
-        }
-
-        .preview img, #result img {
+        #result img {
             max-width: 100%;
             height: auto;
         }
@@ -204,48 +139,6 @@
             gap: 8px;
             flex-wrap: wrap;
             margin-top: 10px;
-        }
-
-        .badges {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 6px;
-            margin: 8px 0 12px;
-        }
-
-        .badge {
-            border-radius: 999px;
-            padding: 4px 8px;
-            background: #e7edf6;
-            color: #17202a;
-            font-size: 12px;
-            font-weight: 700;
-        }
-
-        .badge.ready {
-            background: #dcfce7;
-            color: #166534;
-        }
-
-        .badge.warning {
-            background: #fef3c7;
-            color: #92400e;
-        }
-
-        .badge.blocked {
-            background: #fee2e2;
-            color: #991b1b;
-        }
-
-        .log {
-            white-space: pre-wrap;
-            background: #111827;
-            color: #e5e7eb;
-            padding: 12px;
-            border-radius: 6px;
-            max-height: 220px;
-            overflow: auto;
-            font-size: 12px;
         }
 
         .measurement-help {
@@ -386,14 +279,10 @@
 <body>
     <header>
         <h1>Corpus</h1>
-        <nav class="tabs">
-            <button class="tab-button active" data-tab="measurementPanel">Medición de Partículas</button>
-            <button class="tab-button" data-tab="corpusPanel">Constructor de Corpus</button>
-        </nav>
     </header>
 
     <main>
-        <section id="measurementPanel" class="panel active">
+        <section id="measurementPanel">
             <div class="section">
                 <h2>Medición de Partículas</h2>
                 <div class="measurement-help" id="measurementHint"></div>
@@ -603,173 +492,6 @@
                 <div id="measurementSummary" class="status-strip"></div>
                 <div id="chartsContainer"></div>
                 <div id="measurementDetails"></div>
-            </div>
-        </section>
-
-        <section id="corpusPanel" class="panel">
-            <div class="status-strip" id="corpusSummary"></div>
-
-            <div class="section">
-                <h2>1. Fuentes</h2>
-                <label for="sourceInput">Lista de DOIs o URLs</label>
-                <textarea id="sourceInput" placeholder="Un DOI o URL por línea. Ejemplo: https://www.mdpi.com/..."></textarea>
-                <div class="actions">
-                    <button id="validateSourcesButton">Buscar / Validar fuentes</button>
-                    <button id="refreshCorpusButton" class="secondary">Actualizar estado</button>
-                </div>
-                <div id="sourcesTable"></div>
-            </div>
-
-            <div class="section">
-                <h2>2. Descarga</h2>
-                <div class="actions">
-                    <button id="downloadAcceptedButton">Descargar aceptados</button>
-                    <button id="extractFiguresButton" class="secondary">Extraer figuras</button>
-                    <button id="triageFiguresButton" class="secondary">Triage figuras</button>
-                    <button id="runSemiautoPipelineButton" class="secondary">Pipeline semi-auto</button>
-                </div>
-                <progress id="corpusProgress" max="1" style="display:none;width:100%;margin-top:10px;"></progress>
-            </div>
-
-            <div class="section">
-                <h2>3. Curación</h2>
-                <div class="grid">
-                    <div>
-                        <label for="triageFilter">Filtro de triage</label>
-                        <select id="triageFilter">
-                            <option value="all">Todos</option>
-                            <option value="tem">TEM</option>
-                            <option value="graph">Graficas</option>
-                            <option value="abstract_or_scheme">Abstracts / esquemas</option>
-                            <option value="mixed_figure">Figuras mixtas</option>
-                            <option value="needs_review">Needs review</option>
-                            <option value="tiles">Tiles TEM</option>
-                        </select>
-                    </div>
-                    <div>
-                        <button id="acceptTriageCandidateButton" class="secondary">Aceptar triage para CVAT</button>
-                        <div class="muted">Selecciona primero un crop o tile TEM del triage.</div>
-                    </div>
-                </div>
-                <div class="image-list" id="triageList" style="max-height:220px;margin:10px 0;"></div>
-                <div class="actions">
-                    <button id="buildReviewBatchButton">Crear lote de revisión</button>
-                    <button id="buildLabelStudioButton" class="secondary">Crear paquete Label Studio</button>
-                </div>
-                <div class="gallery">
-                    <div>
-                        <div class="image-list" id="imageList"></div>
-                    </div>
-                    <div class="preview">
-                        <img id="corpusPreview" alt="Selected corpus image">
-                        <div class="grid">
-                            <div>
-                                <label for="curationModality">Modalidad</label>
-                                <input id="curationModality" placeholder="TEM, BF-TEM, HAADF">
-                            </div>
-                            <div>
-                                <label for="curationLicense">Licencia</label>
-                                <input id="curationLicense" placeholder="CC BY 4.0">
-                            </div>
-                        </div>
-                        <label for="curationNotes">Notas</label>
-                        <textarea id="curationNotes" placeholder="Notas del panel, exclusiones, calidad visible de la capa..."></textarea>
-                        <div class="actions">
-                            <button id="acceptImageButton">Aceptar</button>
-                            <button id="reviewImageButton" class="secondary">Revisar</button>
-                            <button id="rejectImageButton" class="danger">Rechazar</button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="section">
-                <h2>4. Calibración</h2>
-                <div class="grid">
-                    <div>
-                        <label for="scaleNm">Longitud de escala (nm)</label>
-                        <input type="number" id="scaleNm" step="0.0001">
-                    </div>
-                    <div>
-                        <label for="scalePx">Longitud de escala (px)</label>
-                        <input type="number" id="scalePx" step="0.0001">
-                    </div>
-                    <div>
-                        <label for="nmPerPx">nm/px</label>
-                        <input id="nmPerPx" readonly>
-                    </div>
-                </div>
-                <div class="actions">
-                    <button id="saveCalibrationButton">Guardar calibración</button>
-                </div>
-            </div>
-
-            <div class="section">
-                <h2>5. Metadatos</h2>
-                <div class="badges" id="metadataBadges"></div>
-                <div class="grid">
-                    <div>
-                        <label for="metaSourceLicenseStatus">Estado de licencia</label>
-                        <select id="metaSourceLicenseStatus">
-                            <option value="">Sin definir</option>
-                            <option value="accepted">aceptado</option>
-                            <option value="missing">faltante</option>
-                            <option value="rejected_for_public_corpus">rechazado (corpus público)</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label for="metaQualityStatus">Estado de calidad</label>
-                        <select id="metaQualityStatus">
-                            <option value="">Sin definir</option>
-                            <option value="ready">listo</option>
-                            <option value="needs_review">revisar</option>
-                            <option value="rejected">rechazado</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label for="metaScaleStatus">Estado de escala</label>
-                        <select id="metaScaleStatus">
-                            <option value="">Sin definir</option>
-                            <option value="confirmed">confirmado</option>
-                            <option value="estimated">estimado</option>
-                            <option value="missing">faltante</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label for="metaFileSha">SHA256</label>
-                        <input id="metaFileSha" readonly>
-                    </div>
-                </div>
-                <label for="metaCaption">Descripción</label>
-                <textarea id="metaCaption"></textarea>
-                <div class="actions">
-                    <button id="enrichMetadataButton">Enriquecer metadatos</button>
-                    <button id="saveMetadataButton" class="secondary">Guardar metadatos</button>
-                    <button id="validateMetadataButton" class="secondary">Validar metadatos</button>
-                    <button id="hashImagesButton" class="secondary">Calcular hash</button>
-                </div>
-            </div>
-
-            <div class="section">
-                <h2>6. Exportar</h2>
-                <div class="grid">
-                    <div>
-                        <label for="labelStudioExportPath">Export JSON de Label Studio</label>
-                        <input id="labelStudioExportPath" placeholder="data/annotations/label_studio_core_shell_v0/result.json">
-                    </div>
-                </div>
-                <div class="actions">
-                    <button id="importLabelStudioButton" class="secondary">Importar Label Studio</button>
-                    <button id="exportCocoButton">Exportar COCO</button>
-                    <button id="exportYoloButton" class="secondary">Exportar YOLO-seg</button>
-                    <button id="auditReadinessButton" class="secondary">Auditar readiness IA</button>
-                    <button id="auditButton" class="secondary">Generar informe de auditoría</button>
-                </div>
-            </div>
-
-            <div class="section">
-                <h2>Registro</h2>
-                <div class="log" id="corpusLog">Listo.</div>
             </div>
         </section>
     </main>

@@ -2,23 +2,6 @@ const { app, BrowserWindow, ipcMain, dialog } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
-const corpusScripts = {
-  status: 'status.py',
-  searchSources: 'search_sources.py',
-  downloadSources: 'download_sources.py',
-  extractFigures: 'extract_figures.py',
-  curateImage: 'curate_images.py',
-  calibrateImage: 'calibrate_images.py',
-  exportDataset: 'export_dataset.py',
-  metadata: 'metadata.py',
-  triageFigures: path.join('..', 'training', 'triage_pdf_figures.py'),
-  buildReviewBatch: path.join('..', 'training', 'build_review_batch.py'),
-  exportLabelStudioPackage: path.join('..', 'training', 'export_label_studio_package.py'),
-  importLabelStudio: path.join('..', 'training', 'import_label_studio.py'),
-  auditLabelingReadiness: path.join('..', 'training', 'audit_labeling_readiness.py'),
-  runSemiautoPipeline: path.join('..', 'training', 'run_semiauto_pipeline.py'),
-  acceptTriageCandidate: 'accept_triage_candidate.py'
-};
 
 // Installed copies can live in a read-only place (an AppImage, Program Files), so
 // their results go to the user's documents. A clone keeps them in its own folder.
@@ -44,15 +27,6 @@ function resultsDir() {
     }
   }
   throw lastError;
-}
-
-function appFolderIsWritable() {
-  try {
-    fs.accessSync(__dirname, fs.constants.W_OK);
-    return true;
-  } catch (_) {
-    return false;
-  }
 }
 
 function pythonCandidates() {
@@ -297,31 +271,6 @@ ipcMain.on('process-image', async (event, {
     event.sender.send('image-process-error', result);
     console.error(`Python Error: ${result.stderr || result.message}`);
   }
-});
-
-ipcMain.on('corpus-command', async (event, { command, args }) => {
-  const script = corpusScripts[command];
-  if (!script) {
-    event.sender.send('corpus-result', {
-      command,
-      ok: false,
-      message: `Unknown corpus command: ${command}`
-    });
-    return;
-  }
-
-  // The dataset tools keep their data next to the code, so they need a clone.
-  if (!appFolderIsWritable()) {
-    event.sender.send('corpus-result', {
-      command,
-      ok: false,
-      message: 'Las herramientas de dataset no funcionan en esta instalación porque su carpeta es de solo lectura. Instala Corpus desde el código fuente para usarlas.'
-    });
-    return;
-  }
-
-  const result = await runPython(path.join('corpus_pipeline', script), args || []);
-  event.sender.send('corpus-result', { command, ...result });
 });
 
 ipcMain.handle('image-to-preview', async (_event, { imagePath }) => {
