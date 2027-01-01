@@ -4,11 +4,12 @@
 agents can use it. `corpus-measure` and `corpus-validate` still work as before.
 
 ```bash
-python -m pip install "git+https://github.com/RxWhizz/Corpus.git"
+python -m pip install corpus-tem
 corpus --help
 ```
 
-From a clone, `python -m corpus` does the same.
+The PyPI package contains the Python core only. Install the Electron desktop app separately
+from [Releases](https://github.com/RxWhizz/Corpus/releases). From a clone, `python -m corpus` does the same.
 
 | Command | Does |
 |---|---|
@@ -80,7 +81,7 @@ measured once.
 Use the model. Its licence is AGPL-3.0, separate from Corpus:
 
 ```bash
-python -m pip install "corpus-tem[ai] @ git+https://github.com/RxWhizz/Corpus.git"
+python -m pip install "corpus-tem[ai]"
 corpus models download corpus-v10 --accept-license AGPL-3.0
 corpus analyze --image sample.png --backend ai --scale 100 --manual-scale-px 212 --mode both
 ```

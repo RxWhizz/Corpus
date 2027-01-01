@@ -62,3 +62,12 @@ def test_example_client_configurations_are_valid():
         server = json.loads(path.read_text(encoding="utf-8"))["mcpServers"]["corpus"]
         assert Path(server["command"]).name == "corpus-mcp"
         assert "--allow-dir" in server["args"]
+
+
+def test_readme_links_work_outside_github():
+    import re
+
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    targets = re.findall(r"\]\(([^)\s]+)\)", readme)
+    assert targets
+    assert all(target.startswith(("https://", "http://", "#", "mailto:")) for target in targets)

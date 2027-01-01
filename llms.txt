@@ -8,7 +8,10 @@
 Corpus does the measuring; a language model only operates it. The physical scale must come from the
 researcher. Agreement with blind expert measurements on real TEM images has not been established.
 
-Install: `python -m pip install "corpus-tem[mcp] @ git+https://github.com/RxWhizz/Corpus.git"`
+The PyPI package contains the Python core only, without the Electron desktop app. AI is optional
+and uses AGPL-3.0 components and separately downloaded weights.
+
+Install: `python -m pip install "corpus-tem[mcp]"`
 
 ## For AI agents
 
