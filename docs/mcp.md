@@ -5,16 +5,18 @@
 
 ## Install
 
-Corpus is not on PyPI yet, so install it from GitHub, preferably in its own environment:
+Install the Python package from PyPI in its own environment:
 
 ```bash
 python -m venv corpus-env
-corpus-env/bin/python -m pip install "corpus-tem[mcp] @ git+https://github.com/RxWhizz/Corpus.git"
+corpus-env/bin/python -m pip install "corpus-tem[mcp]"
 corpus-env/bin/corpus-mcp --allow-dir /path/to/micrographs --check
 ```
 
 On Windows the programs are in `corpus-env\Scripts`. The last command shows the folders that the
-server would use. For the `ai` and `hybrid` methods, install `corpus-tem[ai,mcp]`.
+server would use. The package does not include the Electron desktop app. For the `ai` and `hybrid` methods,
+install `corpus-tem[ai,mcp]`. AI is optional and uses AGPL-3.0 components and separately
+downloaded weights.
 
 ## Connect a client
 

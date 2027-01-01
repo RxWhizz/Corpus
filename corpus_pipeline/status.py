@@ -26,7 +26,7 @@ def read_triage_rows():
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Read corpus pipeline state for the GUI.")
+    parser = argparse.ArgumentParser(description="Report the state of the corpus pipeline.")
     parser.parse_args()
     sources = read_csv(SOURCES_CSV, SOURCE_FIELDS)
     images = read_csv(IMAGES_CSV, IMAGE_FIELDS)

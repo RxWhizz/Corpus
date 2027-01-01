@@ -199,7 +199,7 @@ labels.
 
 ## Local Flow
 
-1. Curate images in Corpus Builder and confirm metadata, license, scale, and checksum.
+1. Curate images with the [`corpus_pipeline/`](../corpus_pipeline/README.md) commands and confirm metadata, license, scale, and checksum.
 
 2. Export accepted images for CVAT:
 

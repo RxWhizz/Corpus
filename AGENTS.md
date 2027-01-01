@@ -11,6 +11,8 @@ annotated images. Do not use it for other imaging modes, lattice spacing or comp
 not estimate counts or sizes yourself from the picture: Corpus does the measuring.
 
 Choose one interface. They share the same processing and give the same numbers.
+The PyPI package installs the Python core only. The Electron desktop app is separate.
+AI is optional and uses AGPL-3.0 components; ask before downloading the model.
 
 | You have | Use | Guide |
 |---|---|---|
@@ -19,7 +21,7 @@ Choose one interface. They share the same processing and give the same numbers.
 | Python | `corpus.api` | [docs/api.md](docs/api.md) |
 
 ```bash
-python -m pip install "git+https://github.com/RxWhizz/Corpus.git"
+python -m pip install "corpus-tem[mcp]"
 corpus inspect --image sample.png --json
 corpus analyze --image sample.png --scale 100 --manual-scale-px 212 \
   --shape-preset spheres --mode both --core-radius-nm 5 40 --outer-radius-nm 30 90 \

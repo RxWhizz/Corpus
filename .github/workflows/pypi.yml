@@ -1,0 +1,114 @@
+name: Publish Python package
+
+# The desktop Release workflow runs independently on the same version tag.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Verify version tag
+        run: |
+          python - <<'PY'
+          import os
+          import json
+          from pathlib import Path
+          from corpus import __version__
+
+          assert os.environ["GITHUB_REF_NAME"] == f"v{__version__}", "Tag does not match Python version"
+          assert json.loads(Path("package.json").read_text())["version"] == __version__
+          PY
+      - name: Run Python release checks
+        run: |
+          python -m pip install -r requirements-dev.txt
+          ruff check .
+          pytest tests -q
+          python -m corpus.dev.smoke --json
+      - name: Build and check distributions
+        run: |
+          python -m pip install build twine
+          python -m build
+          python -m twine check --strict dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-distributions
+          path: dist/
+          if-no-files-found: error
+
+  testpypi:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/p/corpus-tem
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: python-distributions
+          path: dist/
+      - name: Publish to TestPyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+  verify-testpypi:
+    needs: testpypi
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: python-distributions
+          path: dist/
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Verify the TestPyPI wheel and install its MCP extra
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          python -m venv "$RUNNER_TEMP/verify"
+          python="$RUNNER_TEMP/verify/bin/python"
+          for attempt in 1 2 3 4 5; do
+            if "$python" -m pip download --no-deps --index-url https://test.pypi.org/simple/ \
+              --dest downloaded "corpus-tem==$version"; then
+              break
+            fi
+            if [ "$attempt" = 5 ]; then exit 1; fi
+            sleep 15
+          done
+          cmp dist/*.whl downloaded/*.whl
+          # Resolve dependencies from PyPI, using the verified TestPyPI wheel for Corpus.
+          wheel=$(echo downloaded/*.whl)
+          "$python" -m pip install "${wheel}[mcp]"
+          cd "$RUNNER_TEMP"
+          verify/bin/corpus info --json
+          verify/bin/corpus-mcp --check --allow-dir "$RUNNER_TEMP"
+
+  pypi:
+    needs: [build, verify-testpypi]
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/corpus-tem
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: python-distributions
+          path: dist/
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1

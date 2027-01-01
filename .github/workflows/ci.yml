@@ -90,6 +90,7 @@ jobs:
         run: |
           node --check main.js
           node --check render.js
+          node --check i18n.js
           node --check training/run_python.js
 
       - name: Shell syntax check
@@ -156,6 +157,7 @@ jobs:
         run: |
           node --check main.js
           node --check render.js
+          node --check i18n.js
           node --check training/run_python.js
 
       - name: Dataset and validation smoke test

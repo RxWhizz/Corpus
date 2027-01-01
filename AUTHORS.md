@@ -58,7 +58,7 @@ CVAT, Label Studio, or Ultralytics, and does not redistribute their code.
 - **Other files under `Examples/`** — working images kept for manual testing.
   Their provenance is not established, so they are excluded from the
   redistributable demo set and must not be republished as Corpus data.
-- **Curated TEM sources** — every image ingested through the Corpus Builder
+- **Curated TEM sources** — every image ingested through `corpus_pipeline/`
   carries `source_url`, `license` and `license_status` in `data/images.csv`.
   Images without an accepted licence are gated out of the public demo layer by
   `training/audit_training_dataset.py`.

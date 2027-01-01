@@ -3,6 +3,7 @@ const path = require('path');
 const electron = require('electron');
 const echarts = require('echarts');
 const { ipcRenderer, webUtils } = electron;
+const { currentLanguage, loadLanguage, setLanguage, setText, t, translateCode } = require('./i18n');
 
 const BROWSER_IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.svg']);
 
@@ -45,7 +46,10 @@ const manualMeasureAddArea = document.getElementById('manualMeasureAddArea');
 const manualMeasureClass   = document.getElementById('manualMeasureClass');
 const manualMeasureAdd     = document.getElementById('manualMeasureAdd');
 const manualMeasureClear   = document.getElementById('manualMeasureClear');
+const languageSelect = document.getElementById('languageSelect');
 const imageInput = document.getElementById('imageInput');
+const chooseImageButton = document.getElementById('chooseImageButton');
+const imageFileName = document.getElementById('imageFileName');
 const measurementMode = document.getElementById('measurementMode');
 const shapePreset = document.getElementById('shapePreset');
 const uiMode = document.getElementById('uiMode');
@@ -228,7 +232,7 @@ function particleAtPoint(clientX, clientY) {
 
 function showParticleMenu(obj, clientX, clientY) {
     activeParticleId = obj.object_id;
-    particleMenuLabel.textContent = `${obj.object_id} · ${obj.review_status}`;
+    particleMenuLabel.textContent = `${obj.object_id} · ${translateCode('status', obj.review_status)}`;
     const menuW = 170, menuH = 130;
     const left = Math.min(clientX + 10, window.innerWidth  - menuW - 10);
     const top  = Math.min(clientY + 10, window.innerHeight - menuH - 10);
@@ -291,26 +295,26 @@ function drawManualMeasure(centerImg, edgeImg) {
 function startManualMeasure() {
     manualMeasureMode = true;
     manualCenter      = null;
-    manualMeasureBtn.textContent  = 'Cancelar';
+    setText(manualMeasureBtn, 'manual.cancel');
     manualMeasureBtn.classList.remove('secondary');
-    manualMeasureResult.textContent = '';
-    manualMeasureStatus.textContent = '1. Click en el centro de la partícula';
+    setText(manualMeasureResult, null);
+    setText(manualMeasureStatus, 'manual.clickCenter');
     drawParticleOverlay(null);
 }
 
 function stopManualMeasure() {
     manualMeasureMode = false;
     manualCenter      = null;
-    manualMeasureBtn.textContent = 'Manual Measure';
+    setText(manualMeasureBtn, 'manual.start');
     manualMeasureBtn.classList.add('secondary');
-    manualMeasureStatus.textContent = '';
+    setText(manualMeasureStatus, null);
     drawParticleOverlay(null);
 }
 
 manualMeasureBtn.onclick   = () => manualMeasureMode ? stopManualMeasure() : startManualMeasure();
 manualMeasureClear.onclick = () => {
     stopManualMeasure();
-    manualMeasureResult.textContent    = '';
+    setText(manualMeasureResult, null);
     manualMeasureAddArea.style.display = 'none';
     manualLastMeasure = null;
 };
@@ -355,8 +359,8 @@ manualMeasureAdd.onclick = () => {
         outer:                   null
     });
     manualMeasureAddArea.style.display = 'none';
-    manualMeasureResult.textContent    = `Añadido: ${diamNm.toFixed(2)} nm`;
-    manualMeasureStatus.textContent    = 'Click "Manual Measure" para medir otra.';
+    setText(manualMeasureResult, 'manual.added', { nm: diamNm.toFixed(2) });
+    setText(manualMeasureStatus, 'manual.again');
     manualLastMeasure = null;
     refreshResults();
 };
@@ -397,7 +401,7 @@ function mountOverlay() {
             const pt = clientToImageCoords(e.clientX, e.clientY);
             if (!manualCenter) {
                 manualCenter = pt;
-                manualMeasureStatus.textContent = '2. Click en el borde de la partícula';
+                setText(manualMeasureStatus, 'manual.clickEdge');
                 drawParticleOverlay(null);
                 drawManualMeasure(manualCenter, null);
             } else {
@@ -406,17 +410,17 @@ function mountOverlay() {
                     const rPx  = Math.hypot(pt.x - manualCenter.x, pt.y - manualCenter.y);
                     const diam = 2 * rPx * nmPerPx;
                     manualLastMeasure = { center: manualCenter, edge: pt, rPx, diamNm: diam };
-                    manualMeasureResult.textContent = `Diámetro estimado: ${diam.toFixed(2)} nm`;
-                    manualMeasureStatus.textContent = 'Listo. Agrega al histograma o mide de nuevo.';
+                    setText(manualMeasureResult, 'manual.estimate', { nm: diam.toFixed(2) });
+                    setText(manualMeasureStatus, 'manual.ready');
                     manualMeasureAddArea.style.display = 'flex';
                 } else {
-                    manualMeasureResult.textContent = 'Sin escala disponible — procesa la imagen primero.';
+                    setText(manualMeasureResult, 'manual.noScale');
                     manualLastMeasure = null;
                 }
                 drawParticleOverlay(null);
                 drawManualMeasure(manualCenter, pt);
                 manualMeasureMode = false;
-                manualMeasureBtn.textContent = 'Manual Measure';
+                setText(manualMeasureBtn, 'manual.start');
                 manualMeasureBtn.classList.add('secondary');
             }
             return;
@@ -450,8 +454,7 @@ const measurementPresets = {
         minElongation: 1,
         maxElongation: 1.8,
         contrastStrategy: 'dark_particles',
-        watershed: true,
-        hint: 'Para esferas núcleo-corteza. Empareja los núcleos Au (rojo) con los portadores SiO2 (cian) y reporta diámetro interno, externo y espesor de corteza.'
+        watershed: true
     },
     pellets: {
         mode: 'both',
@@ -466,8 +469,7 @@ const measurementPresets = {
         minElongation: 1.4,
         maxElongation: 8,
         contrastStrategy: 'dark_particles',
-        watershed: false,
-        hint: 'Para varillas o pellets. Mide el eje largo del núcleo Au oscuro y el eje largo del portador SiO2 circundante.'
+        watershed: false
     },
     decorated: {
         mode: 'both',
@@ -482,8 +484,7 @@ const measurementPresets = {
         minElongation: 1,
         maxElongation: 4,
         contrastStrategy: 'dark_particles',
-        watershed: true,
-        hint: 'Para nanopartículas SiO2 decoradas con Au. Detecta decoraciones oscuras pequeñas y el portador externo para estimar tamaño, conteo de decoraciones y densidad aproximada.'
+        watershed: true
     },
     generic: {
         mode: 'both',
@@ -498,15 +499,14 @@ const measurementPresets = {
         minElongation: 1,
         maxElongation: 999,
         contrastStrategy: 'dark_particles',
-        watershed: true,
-        hint: 'Fallback contour detector for mixed particles. Use it when the sample is not clearly spherical or rod-like.'
+        watershed: true
     }
 };
 
-function parsePositiveNumber(input, label) {
+function parsePositiveNumber(input, labelKey) {
     const value = parseFloat(input.value);
     if (!Number.isFinite(value) || value <= 0) {
-        throw new Error(`${label} must be greater than 0.`);
+        throw new Error(t('error.positive', { field: t(labelKey) }));
     }
     return value;
 }
@@ -545,20 +545,20 @@ function scaleLineLength(line) {
     return Math.sqrt(dx * dx + dy * dy);
 }
 
-function updateScaleLineStatus(message) {
+function updateScaleLineStatus(key) {
     if (!scaleLineStatus) {
         return;
     }
-    if (message) {
-        scaleLineStatus.textContent = message;
+    if (key) {
+        setText(scaleLineStatus, key);
         return;
     }
     if (manualScaleLine) {
-        scaleLineStatus.textContent = `Escala manual: ${scaleLineLength(manualScaleLine).toFixed(2)} px`;
+        setText(scaleLineStatus, 'scaleLine.length', { px: scaleLineLength(manualScaleLine).toFixed(2) });
     } else if (scaleLineDraft.length === 1) {
-        scaleLineStatus.textContent = 'Primer punto marcado. Click en el otro extremo de la barra.';
+        setText(scaleLineStatus, 'scaleLine.second');
     } else {
-        scaleLineStatus.textContent = 'No manual scale line marked.';
+        setText(scaleLineStatus, 'scaleLine.none');
     }
 }
 
@@ -637,14 +637,14 @@ function loadScalePreview(filePath) {
     };
     scalePreviewImage.onerror = () => {
         scaleTool.classList.remove('active');
-        updateScaleLineStatus('No se pudo cargar la vista previa de escala.');
+        updateScaleLineStatus('scaleLine.previewFailed');
     };
     resolvePreviewSrc(filePath).then(src => {
         if (src) {
             scalePreviewImage.src = src;
         } else {
             scaleTool.classList.remove('active');
-            updateScaleLineStatus('No se pudo cargar la vista previa de escala.');
+            updateScaleLineStatus('scaleLine.previewFailed');
         }
     });
 }
@@ -672,7 +672,8 @@ function updateModeInputState() {
 }
 
 function applyRecommendedSettings(forceMode = true) {
-    const preset = measurementPresets[shapePreset.value] || measurementPresets.spheres;
+    const shape = measurementPresets[shapePreset.value] ? shapePreset.value : 'spheres';
+    const preset = measurementPresets[shape];
     if (forceMode) {
         measurementMode.value = preset.mode;
     }
@@ -697,14 +698,14 @@ function applyRecommendedSettings(forceMode = true) {
     resetManualScaleLine(true);
     excludeEdges.checked = true;
     watershed.checked = preset.watershed;
-    measurementHint.textContent = preset.hint;
+    setText(measurementHint, `hint.${shape}`);
     updateModeInputState();
     setAdvancedVisibility();
 }
 
 function setProcessing(isProcessing) {
     processButton.disabled = isProcessing;
-    processButton.textContent = isProcessing ? 'Processing...' : 'Process Image';
+    setText(processButton, isProcessing ? 'button.processing' : 'button.process');
 }
 
 function classesForMode(mode) {
@@ -724,7 +725,7 @@ function classColor(className) {
 }
 
 function classLabel(className) {
-    return className === 'Au_decorations' ? 'Decoraciones Au' : 'Portadores SiO2';
+    return t(className === 'Au_decorations' ? 'class.au' : 'class.sio2');
 }
 
 function summarizeMeasurements(payload) {
@@ -732,7 +733,7 @@ function summarizeMeasurements(payload) {
     const classSummary = payload.summary || {};
     const entries = Object.entries(classSummary);
     if (!entries.length && !objectSummary.objects) {
-        measurementSummary.innerHTML = '<div class="metric"><strong>0</strong>Sin mediciones encontradas</div>';
+        measurementSummary.innerHTML = `<div class="metric"><strong>0</strong>${t('summary.none')}</div>`;
         return;
     }
 
@@ -742,30 +743,30 @@ function summarizeMeasurements(payload) {
     const normality = payload.normality_report || {};
     const decoratedMetrics = payload.decorated_particle_metrics || null;
     const warningMetrics = warnings.length
-        ? `<div class="metric"><strong>${warnings.length}</strong>${warnings.map(escapeHtml).join('<br>')}</div>`
+        ? `<div class="metric"><strong>${warnings.length}</strong>${warnings.map((text) => escapeHtml(translateCode('backend', text))).join('<br>')}</div>`
         : '';
     const normalityMetrics = Object.entries(normality).slice(0, 3).map(([name, stats]) => `
         <div class="metric">
             <strong>${stats.n || 0}</strong>
-            ${escapeHtml(name)}<br>
-            ${escapeHtml(stats.normality_hint || 'not evaluated')}
+            ${escapeHtml(translateCode('quantity', name))}<br>
+            ${escapeHtml(translateCode('backend', stats.normality_hint || 'not evaluated'))}
         </div>
     `).join('');
     const decoratedMetricHtml = decoratedMetrics ? `
         <div class="metric">
             <strong>${Number(decoratedMetrics.mean_decorations_per_carrier || 0).toFixed(2)}</strong>
-            decoraciones / carrier
+            ${t('summary.decorationsPerCarrier')}
         </div>
         <div class="metric">
             <strong>${Number(decoratedMetrics.mean_decoration_density_per_1000_nm2 || 0).toFixed(2)}</strong>
-            decoraciones / 1000 nm²
+            ${t('summary.decorationDensity')}
         </div>
     ` : '';
     const classMetrics = entries.map(([className, stats]) => `
         <div class="metric">
             <strong>${stats.count || 0}</strong>
             ${classLabel(className)}<br>
-            Mean: ${Number(stats.mean_diameter || 0).toFixed(2)}
+            ${t('summary.mean', { value: Number(stats.mean_diameter || 0).toFixed(2) })}
         </div>
     `).join('');
 
@@ -773,8 +774,8 @@ function summarizeMeasurements(payload) {
         ? `
         <div class="metric" style="border-color:#d97706; background:#fffbeb;">
             <strong>${escapeHtml(payload.segmentation_backend || 'ai')}</strong>
-            Propuesta IA · revisión requerida<br>
-            ${escapeHtml(payload.model_version || 'modelo local')}
+            ${t('summary.aiProposal')}<br>
+            ${escapeHtml(payload.model_version || t('summary.localModel'))}
         </div>
         `
         : '';
@@ -783,19 +784,19 @@ function summarizeMeasurements(payload) {
         ${backendBadgeHtml}
         <div class="metric">
             <strong>${objectSummary.paired || 0}/${objectSummary.objects || 0}</strong>
-            objetos emparejados
+            ${t('summary.paired')}
         </div>
         <div class="metric">
             <strong>${Number(objectSummary.mean_inner_major_axis || 0).toFixed(2)}</strong>
-            eje mayor interno medio
+            ${t('summary.meanInner')}
         </div>
         <div class="metric">
             <strong>${Number(objectSummary.mean_outer_major_axis || 0).toFixed(2)}</strong>
-            eje mayor externo medio
+            ${t('summary.meanOuter')}
         </div>
         <div class="metric">
             <strong>${objectSummary.watershed_splits || 0}</strong>
-            separaciones watershed<br>
+            ${t('summary.watershed')}<br>
             ${escapeHtml(payload.separation_method || 'contour/hough')}
         </div>
         ${warningMetrics}
@@ -804,12 +805,12 @@ function summarizeMeasurements(payload) {
         ${normalityMetrics}
         <div class="metric">
             <strong>${Number(payload.nm_per_px || 0).toPrecision(5)}</strong>
-            unidad de escala / px
+            ${t('summary.nmPerPx')}
         </div>
         <div class="metric">
             <strong>${Number(selectedScale.width_px || payload.scale_bar_px || 0).toFixed(1)}</strong>
-            barra de escala (px)<br>
-            ${scaleCandidates.length} candidatos
+            ${t('summary.scaleBar')}<br>
+            ${t('summary.candidates', { count: scaleCandidates.length })}
         </div>
     `;
 }
@@ -861,19 +862,21 @@ function measurementSeries(payload) {
     if (payload.shape_preset === 'spheres') {
         return [
             {
-                name: 'Diámetro interno',
+                name: t('chart.innerDiameter'),
                 color: 'rgba(220, 38, 38, 0.72)',
                 unit: 'nm',
                 values: objects.map((row) => Number(row.inner_major_axis)).filter((value) => value > 0)
             },
             {
-                name: 'Diámetro externo',
+                name: t('chart.outerDiameter'),
+                carrier: true,
                 color: 'rgba(14, 165, 233, 0.72)',
                 unit: 'nm',
                 values: objects.map((row) => Number(row.outer_major_axis)).filter((value) => value > 0)
             },
             {
-                name: 'Espesor de corteza',
+                name: t('chart.shellThickness'),
+                carrier: true,
                 color: 'rgba(245, 158, 11, 0.72)',
                 unit: 'nm',
                 values: objects.map((row) => Number(row.shell_thickness_estimate)).filter((value) => value > 0)
@@ -883,19 +886,21 @@ function measurementSeries(payload) {
     if (payload.shape_preset === 'pellets') {
         return [
             {
-                name: 'Eje mayor interno',
+                name: t('chart.innerMajor'),
                 color: 'rgba(220, 38, 38, 0.72)',
                 unit: 'nm',
                 values: objects.map((row) => Number(row.inner_major_axis)).filter((value) => value > 0)
             },
             {
-                name: 'Eje mayor externo',
+                name: t('chart.outerMajor'),
+                carrier: true,
                 color: 'rgba(14, 165, 233, 0.72)',
                 unit: 'nm',
                 values: objects.map((row) => Number(row.outer_major_axis)).filter((value) => value > 0)
             },
             {
-                name: 'Eje menor externo',
+                name: t('chart.outerMinor'),
+                carrier: true,
                 color: 'rgba(16, 185, 129, 0.72)',
                 unit: 'nm',
                 values: objects.map((row) => Number(row.outer_minor_axis)).filter((value) => value > 0)
@@ -907,21 +912,22 @@ function measurementSeries(payload) {
         const flat = payload.class_measurements || [];
         return [
             {
-                name: 'Decoraciones Au',
+                name: t('class.au'),
                 color: 'rgba(220, 38, 38, 0.72)',
                 unit: 'nm',
                 values: flat.filter((row) => row.class === 'Au_decorations').map((row) => Number(row.diameter))
             },
             {
-                name: 'Carrier SiO2 externo',
+                name: t('chart.carrierOuter'),
+                carrier: true,
                 color: 'rgba(14, 165, 233, 0.72)',
                 unit: 'nm',
                 values: flat.filter((row) => row.class === 'SiO2_carrier').map((row) => Number(row.diameter))
             },
             {
-                name: 'Densidad de decoraciones',
+                name: t('chart.decorationDensity'),
                 color: 'rgba(16, 185, 129, 0.72)',
-                unit: 'decoraciones / 1000 nm2',
+                unit: t('chart.densityUnit'),
                 values: objects.map((row) => Number(row.decoration_density_per_1000_nm2)).filter((value) => value > 0)
             }
         ];
@@ -932,6 +938,7 @@ function measurementSeries(payload) {
         .filter((className) => flat.some((row) => row.class === className))
         .map((className) => ({
             name: classLabel(className),
+            carrier: className === 'SiO2_carrier',
             color: classColor(className),
             unit: 'nm',
             values: flat.filter((row) => row.class === className).map((row) => Number(row.diameter))
@@ -946,13 +953,13 @@ async function exportChartPng(chartInstance, seriesName) {
         ? currentPayload.measurements_path.replace(/\.json$/, `_${safeName}.png`)
         : `${safeName}.png`;
     const savePath = await ipcRenderer.invoke('show-save-dialog', {
-        title: 'Exportar gráfica como PNG',
+        title: t('chart.saveTitle'),
         defaultPath,
-        filters: [{ name: 'PNG Image', extensions: ['png'] }]
+        filters: [{ name: t('dialog.pngFiles'), extensions: ['png'] }]
     });
     if (!savePath) return;
     fs.writeFileSync(savePath, Buffer.from(base64, 'base64'));
-    alert(`Gráfica guardada en:\n${savePath}`);
+    alert(t('chart.saved', { path: savePath }));
 }
 
 function renderMeasurementChart(payload) {
@@ -970,10 +977,7 @@ function renderMeasurementChart(payload) {
         if (!values.length) return;
 
         // Pick the right bin input: decoration (Au) vs carrier (SiO2)
-        const isCarrier = def.name.toLowerCase().includes('sio2') ||
-                          def.name.toLowerCase().includes('carrier') ||
-                          def.name.toLowerCase().includes('outer') ||
-                          def.name.toLowerCase().includes('shell');
+        const isCarrier = Boolean(def.carrier);
         const userBw = isCarrier ? userBwCarrier : userBwDecoration;
         const binInput = isCarrier ? CountCarrier : Count;
 
@@ -1010,7 +1014,7 @@ function renderMeasurementChart(payload) {
         wrap.style.cssText = 'position:relative; margin-bottom:20px;';
 
         const exportBtn = document.createElement('button');
-        exportBtn.textContent = 'Exportar PNG';
+        exportBtn.textContent = t('chart.export');
         exportBtn.className = 'secondary';
         exportBtn.style.cssText = 'position:absolute;top:10px;right:10px;z-index:10;padding:5px 12px;font-size:12px';
 
@@ -1042,7 +1046,7 @@ function renderMeasurementChart(payload) {
 
         if (gaussData) {
             series.push({
-                name: 'Ajuste gaussiano',
+                name: t('chart.gaussian'),
                 type: 'line',
                 xAxisIndex: 1,   // value axis — 120 fine points
                 data: gaussData,
@@ -1056,20 +1060,20 @@ function renderMeasurementChart(payload) {
 
         c.setOption({
             title: {
-                text: `${def.name} — Distribución de tamaños`,
-                subtext: `n = ${n}    μ = ${mean.toFixed(2)} ${unit}    σ = ${std.toFixed(2)} ${unit}    bin = ${binWidth} ${unit}`,
+                text: t('chart.title', { name: def.name }),
+                subtext: `n = ${n}    μ = ${mean.toFixed(2)} ${unit}    σ = ${std.toFixed(2)} ${unit}    ${t('chart.binWidth')} = ${binWidth} ${unit}`,
                 left: 'center',
                 top: 8,
                 subtextStyle: { fontSize: 12, color: '#555' }
             },
             tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-            legend: { bottom: 0, data: [def.name, 'Gaussian fit'] },
-            grid: { top: 72, bottom: 48, left: 20, right: 20, containLabel: true },
+            legend: { bottom: 0, data: [def.name, t('chart.gaussian')] },
+            grid: { top: 72, bottom: 48, left: 48, right: 20, containLabel: true },
             xAxis: [
                 {
                     type: 'category',
                     data: labels,
-                    name: unit === 'nm' ? 'Diámetro (nm)' : unit,
+                    name: unit === 'nm' ? t('chart.sizeAxis') : unit,
                     nameLocation: 'middle',
                     nameGap: 30
                 },
@@ -1082,7 +1086,7 @@ function renderMeasurementChart(payload) {
             ],
             yAxis: {
                 type: 'value',
-                name: 'Frecuencia',
+                name: t('chart.frequency'),
                 nameLocation: 'middle',
                 nameGap: 40
             },
@@ -1157,7 +1161,7 @@ function saveMeasurementsJson() {
 
 async function exportCsv() {
     if (!currentPayload || !currentPayload.measurements || !currentPayload.measurements.length) {
-        alert('No hay mediciones para exportar.');
+        alert(t('csv.none'));
         return;
     }
     const defaultPath = currentPayload.measurements_path
@@ -1165,7 +1169,7 @@ async function exportCsv() {
         : 'measurements.csv';
 
     const savePath = await ipcRenderer.invoke('show-save-dialog', {
-        title: 'Export measurements as CSV',
+        title: t('csv.saveTitle'),
         defaultPath,
         filters: [{ name: 'CSV', extensions: ['csv'] }]
     });
@@ -1192,7 +1196,7 @@ async function exportCsv() {
     });
 
     fs.writeFileSync(savePath, rows.join('\n'), 'utf8');
-    alert(`Exportadas ${currentPayload.measurements.length} mediciones a:\n${savePath}`);
+    alert(t('csv.saved', { count: currentPayload.measurements.length, path: savePath }));
 }
 
 function refreshResults() {
@@ -1300,21 +1304,21 @@ function renderMeasurementDetails(payload) {
 
     measurementDetails.innerHTML = `
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
-            <h3 style="margin:0">Revisión de mediciones</h3>
-            <button onclick="exportCsv()" class="secondary" style="padding:6px 14px">Exportar CSV</button>
+            <h3 style="margin:0">${t('table.title')}</h3>
+            <button onclick="exportCsv()" class="secondary" style="padding:6px 14px">${t('table.export')}</button>
         </div>
         <table>
             <thead>
                 <tr>
-                    <th style="${thStyle}" ${thClick('object_id')}>Objeto${arrow('object_id')}</th>
-                    <th style="${thStyle}" ${thClick('review_status')}>Estado${arrow('review_status')}</th>
-                    <th style="${thStyle}" ${thClick('inner_major_axis')}>Eje mayor interno (nm)${arrow('inner_major_axis')}</th>
-                    <th style="${thStyle}" ${thClick('outer_major_axis')}>Eje mayor externo (nm)${arrow('outer_major_axis')}</th>
-                    <th style="${thStyle}" ${thClick('decoration_count')}>Decoraciones${arrow('decoration_count')}</th>
-                    <th style="${thStyle}" ${thClick('shell_thickness_estimate')}>Corteza${arrow('shell_thickness_estimate')}</th>
-                    <th style="${thStyle}" ${thClick('confidence_score')}>Confianza${arrow('confidence_score')}</th>
-                    <th>Indicadores</th>
-                    <th>Acciones</th>
+                    <th style="${thStyle}" ${thClick('object_id')}>${t('table.object')}${arrow('object_id')}</th>
+                    <th style="${thStyle}" ${thClick('review_status')}>${t('table.status')}${arrow('review_status')}</th>
+                    <th style="${thStyle}" ${thClick('inner_major_axis')}>${t('table.inner')}${arrow('inner_major_axis')}</th>
+                    <th style="${thStyle}" ${thClick('outer_major_axis')}>${t('table.outer')}${arrow('outer_major_axis')}</th>
+                    <th style="${thStyle}" ${thClick('decoration_count')}>${t('table.decorations')}${arrow('decoration_count')}</th>
+                    <th style="${thStyle}" ${thClick('shell_thickness_estimate')}>${t('table.shell')}${arrow('shell_thickness_estimate')}</th>
+                    <th style="${thStyle}" ${thClick('confidence_score')}>${t('table.confidence')}${arrow('confidence_score')}</th>
+                    <th>${t('table.flags')}</th>
+                    <th>${t('table.actions')}</th>
                 </tr>
             </thead>
             <tbody>
@@ -1322,15 +1326,15 @@ function renderMeasurementDetails(payload) {
                     const isEditing = editingObjectId === row.object_id;
                     const id = escapeHtml(row.object_id);
                     const statusBadge = row.review_status === 'needs_review'
-                        ? `<span style="color:#b42318;font-weight:700">revisar</span>`
-                        : `<span style="color:#1a7f37;font-weight:700">${escapeHtml(row.review_status)}</span>`;
+                        ? `<span style="color:#b42318;font-weight:700">${t('status.needs_review')}</span>`
+                        : `<span style="color:#1a7f37;font-weight:700">${escapeHtml(translateCode('status', row.review_status))}</span>`;
                     if (isEditing) {
                         return `<tr style="background:#fffbe6">
                             <td>${id}</td>
                             <td>
                                 <select id="edit-status-${id}" style="width:130px">
-                                    <option value="ready" ${row.review_status === 'ready' ? 'selected' : ''}>listo</option>
-                                    <option value="needs_review" ${row.review_status === 'needs_review' ? 'selected' : ''}>revisar</option>
+                                    <option value="ready" ${row.review_status === 'ready' ? 'selected' : ''}>${t('status.ready')}</option>
+                                    <option value="needs_review" ${row.review_status === 'needs_review' ? 'selected' : ''}>${t('status.needs_review')}</option>
                                 </select>
                             </td>
                             <td><input id="edit-inner-${id}" type="number" step="0.01" min="0"
@@ -1344,14 +1348,14 @@ function renderMeasurementDetails(payload) {
                             <td>${Number(row.confidence_score || 0).toFixed(2)}</td>
                             <td>${escapeHtml((row.flags || []).join(', '))}</td>
                             <td>
-                                <button onclick="saveEdit('${id}')" style="margin-right:4px;padding:4px 8px">Guardar</button>
-                                <button onclick="cancelEdit()" class="secondary" style="padding:4px 8px">Cancelar</button>
+                                <button onclick="saveEdit('${id}')" style="margin-right:4px;padding:4px 8px">${t('action.save')}</button>
+                                <button onclick="cancelEdit()" class="secondary" style="padding:4px 8px">${t('action.cancel')}</button>
                             </td>
                         </tr>`;
                     }
                     return `<tr>
                         <td>${id}</td>
-                        <td>${statusBadge} / ${escapeHtml(row.pair_status)}</td>
+                        <td>${statusBadge} / ${escapeHtml(translateCode('pair', row.pair_status))}</td>
                         <td>${formatMeasurement(row.inner_major_axis)}</td>
                         <td>${formatMeasurement(row.outer_major_axis)}</td>
                         <td>${Number(row.decoration_count || 0)}</td>
@@ -1359,25 +1363,25 @@ function renderMeasurementDetails(payload) {
                         <td>${Number(row.confidence_score || 0).toFixed(2)}</td>
                         <td>${escapeHtml((row.flags || []).join(', '))}</td>
                         <td>
-                            <button onclick="startEdit('${id}')" class="secondary" style="margin-right:4px;padding:4px 8px">Editar</button>
-                            <button onclick="rejectMeasurement('${id}')" class="danger" style="padding:4px 8px">Rechazar</button>
+                            <button onclick="startEdit('${id}')" class="secondary" style="margin-right:4px;padding:4px 8px">${t('action.edit')}</button>
+                            <button onclick="rejectMeasurement('${id}')" class="danger" style="padding:4px 8px">${t('action.reject')}</button>
                         </td>
                     </tr>`;
                 }).join('')}
             </tbody>
         </table>
-        <h3>Candidatos de escala</h3>
+        <h3>${t('table.scaleTitle')}</h3>
         <table>
             <thead>
                 <tr>
-                    <th>Método</th>
-                    <th>Ancho (px)</th>
-                    <th>Confianza</th>
-                    <th>Posición</th>
+                    <th>${t('table.method')}</th>
+                    <th>${t('table.width')}</th>
+                    <th>${t('table.confidence')}</th>
+                    <th>${t('table.position')}</th>
                 </tr>
             </thead>
             <tbody>
-                ${scaleRows || '<tr><td colspan="4">Sin candidatos. Usa Longitud manual de barra (px).</td></tr>'}
+                ${scaleRows || `<tr><td colspan="4">${t('table.noCandidates')}</td></tr>`}
             </tbody>
         </table>
     `;
@@ -1387,17 +1391,20 @@ function renderMeasurementDetails(payload) {
 imageInput.addEventListener('change', (event) => {
     if (!event.target.files.length) {
         image = null;
+        setText(imageFileName, 'image.none');
         clearMeasurementResults();
         loadScalePreview(null);
         return;
     }
     const filePath = selectedFilePath(event.target.files[0]);
     if (!filePath) {
-        alert('No se pudo leer la ruta local de la imagen seleccionada.');
+        alert(t('error.imagePath'));
         return;
     }
     console.log(filePath);
     image = filePath;
+    setText(imageFileName, null);
+    imageFileName.textContent = path.basename(filePath);
     console.log(`Selected image: ${image}`);
     clearMeasurementResults();
     applyRecommendedSettings(false);
@@ -1405,20 +1412,21 @@ imageInput.addEventListener('change', (event) => {
     resolvePreviewSrc(image).then(src => { if (src) img.src = src; });
 });
 
+chooseImageButton.addEventListener('click', () => imageInput.click());
 measurementMode.addEventListener('change', updateModeInputState);
 shapePreset.addEventListener('change', () => applyRecommendedSettings(true));
 uiMode.addEventListener('change', setAdvancedVisibility);
 recommendedSettingsButton.addEventListener('click', () => applyRecommendedSettings(true));
 markScaleLineButton.addEventListener('click', () => {
     if (!scalePreviewImage) {
-        alert('Selecciona una imagen primero.');
+        alert(t('error.noImage'));
         return;
     }
     scaleLineMode = true;
     scaleLineDraft = [];
     manualScaleLine = null;
     manualScalePx.value = '';
-    updateScaleLineStatus('Click the first end of the printed scale bar.');
+    updateScaleLineStatus('scaleLine.first');
     drawScaleCanvas();
 });
 clearScaleLineButton.addEventListener('click', () => resetManualScaleLine(true));
@@ -1427,7 +1435,7 @@ manualScalePx.addEventListener('input', () => {
         scaleLineDraft = [];
         manualScaleLine = null;
         drawScaleCanvas();
-        updateScaleLineStatus('Usando longitud de barra manual ingresada.');
+        updateScaleLineStatus('scaleLine.typed');
     }
 });
 scaleCanvas.addEventListener('click', (event) => {
@@ -1450,41 +1458,43 @@ scaleCanvas.addEventListener('click', (event) => {
     updateScaleLineStatus();
     drawScaleCanvas();
 });
+loadLanguage();
+languageSelect.value = currentLanguage();
 applyRecommendedSettings(true);
 updateModeInputState();
 //Sends image processing events to the main process
 processButton.addEventListener('click', () => {
     if (!image) {
-        alert('Selecciona una imagen primero.');
+        alert(t('error.noImage'));
         return;
     }
 
     try {
         const mode = measurementMode.value;
         const preset = shapePreset.value;
-        const scale = parsePositiveNumber(Scale, 'Scale');
+        const scale = parsePositiveNumber(Scale, 'field.scale');
         const histogramBinWidth = parseFloat(Count.value) > 0 ? parseFloat(Count.value) : 5;
         const manualScalePxValue = parseFloat(manualScalePx.value);
-        const auMinRadius = mode !== 'sio2' ? parsePositiveNumber(auMinRadiusInput, 'Au min radius') : 1;
-        const auMaxRadius = mode !== 'sio2' ? parsePositiveNumber(auMaxRadiusInput, 'Au max radius') : 50;
-        const sio2MinRadius = mode !== 'au' ? parsePositiveNumber(sio2MinRadiusInput, 'SiO2 min radius') : 20;
-        const sio2MaxRadius = mode !== 'au' ? parsePositiveNumber(sio2MaxRadiusInput, 'SiO2 max radius') : 500;
+        const auMinRadius = mode !== 'sio2' ? parsePositiveNumber(auMinRadiusInput, 'field.auMin') : 1;
+        const auMaxRadius = mode !== 'sio2' ? parsePositiveNumber(auMaxRadiusInput, 'field.auMax') : 50;
+        const sio2MinRadius = mode !== 'au' ? parsePositiveNumber(sio2MinRadiusInput, 'field.sio2Min') : 20;
+        const sio2MaxRadius = mode !== 'au' ? parsePositiveNumber(sio2MaxRadiusInput, 'field.sio2Max') : 500;
 
         if (auMinRadius >= auMaxRadius) {
-            throw new Error('Au min radius must be smaller than Au max radius.');
+            throw new Error(t('error.auRange'));
         }
         if (sio2MinRadius >= sio2MaxRadius) {
-            throw new Error('SiO2 min radius must be smaller than SiO2 max radius.');
+            throw new Error(t('error.sio2Range'));
         }
 
         const selectedBackend = segmentationBackend ? segmentationBackend.value : 'classical';
         const chosenModelPath = aiModelPath ? aiModelPath.value.trim() : '';
         if ((selectedBackend === 'ai' || selectedBackend === 'hybrid') && !chosenModelPath) {
-            throw new Error('Selecciona un archivo de pesos (.pt) para ejecutar el backend de IA/Híbrido.');
+            throw new Error(t('error.noModel'));
         }
 
         setProcessing(true);
-        measurementSummary.innerHTML = '<div class="metric"><strong>...</strong>Procesando imagen…</div>';
+        measurementSummary.innerHTML = `<div class="metric"><strong>...</strong>${t('summary.processing')}</div>`;
         measurementDetails.innerHTML = '';
         ipcRenderer.send('process-image', {
             image,
@@ -1549,53 +1559,11 @@ ipcRenderer.on('image-processed', (event, payload) => {
 
 ipcRenderer.on('image-process-error', (event, payload) => {
     setProcessing(false);
-    alert(payload.message || 'Image processing failed.');
+    measurementSummary.innerHTML = '';
+    alert(payload.messageKey
+        ? t(payload.messageKey, { detail: payload.detail })
+        : payload.message || t('error.processing'));
 });
-
-const tabButtons = document.querySelectorAll('.tab-button');
-const panels = document.querySelectorAll('.panel');
-const sourceInput = document.getElementById('sourceInput');
-const corpusSummary = document.getElementById('corpusSummary');
-const corpusLog = document.getElementById('corpusLog');
-const corpusProgress = document.getElementById('corpusProgress');
-const sourcesTable = document.getElementById('sourcesTable');
-const imageList = document.getElementById('imageList');
-const triageFilter = document.getElementById('triageFilter');
-const triageList = document.getElementById('triageList');
-const corpusPreview = document.getElementById('corpusPreview');
-const curationModality = document.getElementById('curationModality');
-const curationLicense = document.getElementById('curationLicense');
-const curationNotes = document.getElementById('curationNotes');
-const scaleNm = document.getElementById('scaleNm');
-const scalePx = document.getElementById('scalePx');
-const nmPerPx = document.getElementById('nmPerPx');
-const metadataBadges = document.getElementById('metadataBadges');
-const metaSourceLicenseStatus = document.getElementById('metaSourceLicenseStatus');
-const metaQualityStatus = document.getElementById('metaQualityStatus');
-const metaScaleStatus = document.getElementById('metaScaleStatus');
-const metaFileSha = document.getElementById('metaFileSha');
-const metaCaption = document.getElementById('metaCaption');
-
-let corpusState = { sources: [], images: [], summary: {} };
-let selectedImage = null;
-let selectedSource = null;
-let selectedTriagePath = null;
-let selectedTriageRow = null;
-let postRefreshLog = null;
-
-function setLog(message, payload) {
-    const detail = payload ? `\n${JSON.stringify(payload, null, 2)}` : '';
-    corpusLog.textContent = `${new Date().toLocaleTimeString()} - ${message}${detail}`;
-}
-
-function sendCorpusCommand(command, args = [], options = {}) {
-    if (!options.quiet) {
-        setLog(`Running ${command}...`);
-    }
-    corpusProgress.style.display = 'block';
-    corpusProgress.removeAttribute('value');
-    ipcRenderer.send('corpus-command', { command, args });
-}
 
 function fileUrl(filePath) {
     if (!filePath) {
@@ -1613,427 +1581,6 @@ function escapeHtml(value) {
         .replace(/"/g, '&quot;');
 }
 
-function renderSummary() {
-    const summary = corpusState.summary || {};
-    const metrics = [
-        ['Sources', summary.sources || 0],
-        ['Accepted Sources', summary.acceptedSources || 0],
-        ['Images', summary.images || 0],
-        ['Accepted Images', summary.acceptedImages || 0],
-        ['Needs Review', summary.needsReview || 0],
-        ['Calibrated', summary.calibrated || 0],
-        ['Metadata Ready', summary.metadataReadyImages || 0],
-        ['Missing SHA', summary.imagesMissingChecksum || 0],
-        ['Triage TEM', summary.triageTem || 0],
-        ['Triage Tiles', summary.triageTiles || 0],
-    ];
-    corpusSummary.innerHTML = metrics.map(([label, value]) => (
-        `<div class="metric"><strong>${value}</strong>${label}</div>`
-    )).join('');
-}
-
-function renderSources() {
-    if (!corpusState.sources.length) {
-        sourcesTable.innerHTML = '<p>No sources validated yet.</p>';
-        return;
-    }
-
-    sourcesTable.innerHTML = `
-        <table>
-            <thead>
-                <tr>
-                    <th>Decision</th>
-                    <th>Domain</th>
-                    <th>License</th>
-                    <th>Modality</th>
-                    <th>Reason</th>
-                    <th>URL</th>
-                </tr>
-            </thead>
-            <tbody>
-                ${corpusState.sources.map((row) => `
-                    <tr>
-                        <td>${escapeHtml(row.decision)}</td>
-                        <td>${escapeHtml(row.domain)}</td>
-                        <td>${escapeHtml(row.license)}</td>
-                        <td>${escapeHtml(row.modality)}</td>
-                        <td>${escapeHtml(row.reason)}</td>
-                        <td>${escapeHtml(row.url)}</td>
-                    </tr>
-                `).join('')}
-            </tbody>
-        </table>
-    `;
-}
-
-function selectImage(imageId) {
-    selectedImage = corpusState.images.find((imageRow) => imageRow.image_id === imageId) || null;
-    selectedSource = selectedImage ? corpusState.sources.find((sourceRow) => sourceRow.source_id === selectedImage.source_id) || null : null;
-    renderImages();
-    if (!selectedImage) {
-        corpusPreview.removeAttribute('src');
-        renderMetadata();
-        return;
-    }
-    corpusPreview.src = fileUrl(selectedImage.file_path);
-    curationModality.value = selectedImage.modality || '';
-    curationLicense.value = selectedImage.license || '';
-    curationNotes.value = selectedImage.notes || '';
-    scaleNm.value = selectedImage.scale_nm || '';
-    scalePx.value = selectedImage.scale_px || '';
-    nmPerPx.value = selectedImage.nm_per_px || '';
-    renderMetadata();
-}
-
-function renderImages() {
-    if (!corpusState.images.length) {
-        imageList.innerHTML = '<p style="padding: 10px;">No extracted images yet.</p>';
-        return;
-    }
-
-    imageList.innerHTML = corpusState.images.map((imageRow) => {
-        const active = selectedImage && selectedImage.image_id === imageRow.image_id ? ' active' : '';
-        return `
-            <button class="image-item${active}" data-image-id="${escapeHtml(imageRow.image_id)}">
-                <strong>${escapeHtml(imageRow.curation_status || 'needs_review')}</strong><br>
-                ${escapeHtml(imageRow.image_id)}<br>
-                ${escapeHtml(imageRow.modality)} | ${escapeHtml(imageRow.nm_per_px ? `${imageRow.nm_per_px} nm/px` : 'no scale')}
-            </button>
-        `;
-    }).join('');
-
-    imageList.querySelectorAll('.image-item').forEach((button) => {
-        button.addEventListener('click', () => selectImage(button.dataset.imageId));
-    });
-}
-
-function triageDisplayPath(row) {
-    return row.tile_path || row.crop_path || row.image_path || '';
-}
-
-function renderTriageRows() {
-    if (!triageList) {
-        return;
-    }
-    const rows = corpusState.triageRows || [];
-    if (!rows.length) {
-        triageList.innerHTML = '<p style="padding: 10px;">No triage manifest yet. Run Triage figuras after extracting PDF figures.</p>';
-        return;
-    }
-    const filterValue = triageFilter ? triageFilter.value : 'all';
-    const filtered = rows.filter((row) => {
-        if (filterValue === 'all') return true;
-        if (filterValue === 'tiles') return Boolean(row.tile_path);
-        return row.classification === filterValue;
-    });
-    if (!filtered.length) {
-        triageList.innerHTML = '<p style="padding: 10px;">No triage rows match this filter.</p>';
-        return;
-    }
-    triageList.innerHTML = filtered.slice(0, 300).map((row, index) => {
-        const displayPath = triageDisplayPath(row);
-        const active = selectedTriagePath && selectedTriagePath === displayPath ? ' active' : '';
-        const score = Number.parseFloat(row.confidence || '0');
-        const badgeText = row.tile_path ? 'tile' : (row.panel_label ? `panel ${row.panel_label}` : 'figure');
-        return `
-            <button class="image-item${active}" data-triage-index="${index}" data-path="${escapeHtml(displayPath)}">
-                <strong>${escapeHtml(row.classification || 'needs_review')}</strong>
-                <span class="badge">${escapeHtml(badgeText)}</span><br>
-                conf ${Number.isFinite(score) ? score.toFixed(2) : '0.00'} | ${escapeHtml(row.review_status || '')}<br>
-                ${escapeHtml(row.source_pdf || '')} page ${escapeHtml(row.page || '?')}<br>
-                <span class="muted">${escapeHtml(row.reason || '')}</span>
-            </button>
-        `;
-    }).join('');
-    triageList.querySelectorAll('.image-item').forEach((button) => {
-        button.addEventListener('click', () => {
-            selectedTriageRow = filtered[Number(button.dataset.triageIndex)] || null;
-            selectedTriagePath = button.dataset.path || '';
-            selectedImage = null;
-            selectedSource = null;
-            renderImages();
-            renderTriageRows();
-            if (selectedTriagePath) {
-                corpusPreview.src = fileUrl(selectedTriagePath);
-            }
-            renderMetadata();
-        });
-    });
-}
-
-function badge(label, type) {
-    return `<span class="badge ${type || ''}">${escapeHtml(label)}</span>`;
-}
-
-function renderMetadata() {
-    const imageRow = selectedImage || {};
-    const source = selectedSource || {};
-    metaSourceLicenseStatus.value = source.license_status || '';
-    metaQualityStatus.value = imageRow.quality_status || '';
-    metaScaleStatus.value = imageRow.scale_status || '';
-    metaFileSha.value = imageRow.file_sha256 || '';
-    metaCaption.value = imageRow.caption || '';
-
-    const badges = [];
-    if (!imageRow.image_id) {
-        badges.push(badge('Select an image', 'warning'));
-    }
-    if (source.license_status === 'accepted') {
-        badges.push(badge('Ready License', 'ready'));
-    } else if (source.license_status === 'rejected_for_public_corpus') {
-        badges.push(badge('License Blocked', 'blocked'));
-    } else {
-        badges.push(badge('License Missing', 'warning'));
-    }
-    if (imageRow.metadata_status === 'ready') {
-        badges.push(badge('Ready', 'ready'));
-    } else if (imageRow.metadata_status === 'blocked') {
-        badges.push(badge('Blocked', 'blocked'));
-    } else {
-        badges.push(badge('Needs Review', 'warning'));
-    }
-    if (imageRow.image_id && !imageRow.nm_per_px) {
-        badges.push(badge('Missing Scale', 'warning'));
-    }
-    if (imageRow.image_id && !imageRow.file_sha256) {
-        badges.push(badge('Missing SHA256', 'warning'));
-    }
-    metadataBadges.innerHTML = badges.join('');
-}
-
-function renderCorpusState() {
-    renderSummary();
-    renderSources();
-    renderImages();
-    renderTriageRows();
-    if (selectedImage) {
-        selectedImage = corpusState.images.find((imageRow) => imageRow.image_id === selectedImage.image_id) || null;
-        selectedSource = selectedImage ? corpusState.sources.find((sourceRow) => sourceRow.source_id === selectedImage.source_id) || null : selectedSource;
-    }
-    renderMetadata();
-}
-
-function updateCalibrationPreview() {
-    const scaleNmValue = parseFloat(scaleNm.value);
-    const scalePxValue = parseFloat(scalePx.value);
-    if (scaleNmValue > 0 && scalePxValue > 0) {
-        nmPerPx.value = (scaleNmValue / scalePxValue).toPrecision(8);
-    } else {
-        nmPerPx.value = '';
-    }
-}
-
-tabButtons.forEach((button) => {
-    button.addEventListener('click', () => {
-        tabButtons.forEach((item) => item.classList.remove('active'));
-        panels.forEach((panel) => panel.classList.remove('active'));
-        button.classList.add('active');
-        document.getElementById(button.dataset.tab).classList.add('active');
-        if (button.dataset.tab === 'corpusPanel') {
-            sendCorpusCommand('status');
-        }
-    });
-});
-
-document.getElementById('validateSourcesButton').addEventListener('click', () => {
-    sendCorpusCommand('searchSources', ['--sources', sourceInput.value]);
-});
-
-document.getElementById('refreshCorpusButton').addEventListener('click', () => {
-    sendCorpusCommand('status');
-});
-
-document.getElementById('downloadAcceptedButton').addEventListener('click', () => {
-    sendCorpusCommand('downloadSources');
-});
-
-document.getElementById('extractFiguresButton').addEventListener('click', () => {
-    sendCorpusCommand('extractFigures');
-});
-
-document.getElementById('triageFiguresButton').addEventListener('click', () => {
-    sendCorpusCommand('triageFigures', ['--clean']);
-});
-
-document.getElementById('runSemiautoPipelineButton').addEventListener('click', () => {
-    sendCorpusCommand('runSemiautoPipeline', [
-        '--skip-ingest',
-    ]);
-});
-
-document.getElementById('acceptTriageCandidateButton').addEventListener('click', () => {
-    if (!selectedTriageRow) {
-        setLog('Select a triage row first.');
-        return;
-    }
-    const candidatePath = triageDisplayPath(selectedTriageRow);
-    if (!candidatePath) {
-        setLog('Selected triage row has no usable crop or tile path.');
-        return;
-    }
-    if (selectedTriageRow.classification !== 'tem') {
-        setLog('Only TEM triage rows should be accepted for CVAT candidates.');
-        return;
-    }
-    sendCorpusCommand('acceptTriageCandidate', [
-        '--path', candidatePath,
-        '--source-pdf', selectedTriageRow.source_pdf || '',
-        '--page', selectedTriageRow.page || '',
-        '--panel-label', selectedTriageRow.panel_label || '',
-    ]);
-});
-
-document.getElementById('buildReviewBatchButton').addEventListener('click', () => {
-    sendCorpusCommand('buildReviewBatch', [
-        '--triage', 'data/interim/figures/triaged',
-        '--out', 'data/annotations/core_shell_review_v0',
-    ]);
-});
-
-document.getElementById('buildLabelStudioButton').addEventListener('click', () => {
-    sendCorpusCommand('exportLabelStudioPackage', [
-        '--review-batch', 'data/annotations/core_shell_review_v0',
-        '--out', 'data/annotations/label_studio_core_shell_v0',
-    ]);
-});
-
-if (triageFilter) {
-    triageFilter.addEventListener('change', renderTriageRows);
-}
-
-function updateCuration(status) {
-    if (!selectedImage) {
-        setLog('Select an image first.');
-        return;
-    }
-    sendCorpusCommand('curateImage', [
-        '--image-id', selectedImage.image_id,
-        '--status', status,
-        '--modality', curationModality.value,
-        '--license', curationLicense.value,
-        '--notes', curationNotes.value,
-    ]);
-}
-
-document.getElementById('acceptImageButton').addEventListener('click', () => updateCuration('accepted'));
-document.getElementById('reviewImageButton').addEventListener('click', () => updateCuration('needs_review'));
-document.getElementById('rejectImageButton').addEventListener('click', () => updateCuration('rejected'));
-
-scaleNm.addEventListener('input', updateCalibrationPreview);
-scalePx.addEventListener('input', updateCalibrationPreview);
-
-document.getElementById('saveCalibrationButton').addEventListener('click', () => {
-    if (!selectedImage) {
-        setLog('Select an image first.');
-        return;
-    }
-    sendCorpusCommand('calibrateImage', [
-        '--image-id', selectedImage.image_id,
-        '--scale-nm', scaleNm.value,
-        '--scale-px', scalePx.value,
-        '--method', 'manual',
-    ]);
-});
-
-document.getElementById('enrichMetadataButton').addEventListener('click', () => {
-    const args = ['enrich-source'];
-    if (selectedSource) {
-        args.push('--source-id', selectedSource.source_id);
-    }
-    sendCorpusCommand('metadata', args);
-});
-
-document.getElementById('saveMetadataButton').addEventListener('click', () => {
-    if (selectedSource) {
-        sendCorpusCommand('metadata', [
-            'update-source',
-            '--source-id', selectedSource.source_id,
-            '--metadata-json', JSON.stringify({ license_status: metaSourceLicenseStatus.value }),
-        ]);
-    }
-    if (selectedImage) {
-        sendCorpusCommand('metadata', [
-            'update-image',
-            '--image-id', selectedImage.image_id,
-            '--metadata-json', JSON.stringify({
-                caption: metaCaption.value,
-                quality_status: metaQualityStatus.value,
-                scale_status: metaScaleStatus.value,
-            }),
-        ]);
-    }
-    if (!selectedSource && !selectedImage) {
-        setLog('Select an image first.');
-    }
-});
-
-document.getElementById('validateMetadataButton').addEventListener('click', () => {
-    sendCorpusCommand('metadata', ['validate-metadata']);
-});
-
-document.getElementById('hashImagesButton').addEventListener('click', () => {
-    sendCorpusCommand('metadata', ['hash-images']);
-});
-
-document.getElementById('importLabelStudioButton').addEventListener('click', () => {
-    const exportPath = document.getElementById('labelStudioExportPath').value || 'data/annotations/label_studio_core_shell_v0/result.json';
-    sendCorpusCommand('importLabelStudio', [
-        '--export', exportPath,
-        '--out', 'data/annotations/coco_master.json',
-        '--image-root', 'data/annotations/label_studio_core_shell_v0/images',
-    ]);
-});
-
-document.getElementById('exportCocoButton').addEventListener('click', () => {
-    sendCorpusCommand('exportDataset', ['--coco']);
-});
-
-document.getElementById('exportYoloButton').addEventListener('click', () => {
-    sendCorpusCommand('exportDataset', ['--yolo']);
-});
-
-document.getElementById('auditButton').addEventListener('click', () => {
-    sendCorpusCommand('exportDataset', ['--audit']);
-});
-
-document.getElementById('auditReadinessButton').addEventListener('click', () => {
-    sendCorpusCommand('auditLabelingReadiness');
-});
-
-ipcRenderer.on('corpus-result', (event, result) => {
-    corpusProgress.style.display = 'none';
-    corpusProgress.value = 0;
-    if (['auditLabelingReadiness', 'runSemiautoPipeline'].includes(result.command)) {
-        postRefreshLog = {
-            message: result.message || 'AI readiness updated.',
-            payload: result,
-        };
-        setLog(postRefreshLog.message, result);
-        if (result.ok !== false) {
-            sendCorpusCommand('status', [], { quiet: true });
-        }
-        return;
-    }
-    setLog(result.message || 'Corpus command finished.', result.ok === false ? result : null);
-    if (result.command === 'status' && result.ok) {
-        corpusState = result;
-        if (selectedImage) {
-            const selectedId = selectedImage.image_id;
-            selectedImage = corpusState.images.find((imageRow) => imageRow.image_id === selectedId) || null;
-        }
-        renderCorpusState();
-        if (postRefreshLog) {
-            setLog(postRefreshLog.message, postRefreshLog.payload);
-            postRefreshLog = null;
-        }
-        return;
-    }
-
-    if (result.ok !== false) {
-        sendCorpusCommand('status');
-    }
-});
-
 function updateAiBackendControls() {
     if (!segmentationBackend || !aiModelControls) return;
     const usesAi = segmentationBackend.value === 'ai' || segmentationBackend.value === 'hybrid';
@@ -2044,7 +1591,8 @@ async function refreshAiModelList() {
     if (!aiModelSelect) return;
     try {
         const models = await ipcRenderer.invoke('list-ai-models');
-        aiModelSelect.innerHTML = '<option value="">(Seleccionar o buscar archivo .pt)</option>';
+        aiModelSelect.innerHTML = '<option value=""></option>';
+        setText(aiModelSelect.options[0], 'option.noModel');
         for (const item of models || []) {
             const opt = document.createElement('option');
             opt.value = item.path;
@@ -2078,7 +1626,10 @@ if (aiModelSelect && aiModelPath) {
 
 if (browseAiModelButton && aiModelPath) {
     browseAiModelButton.addEventListener('click', async () => {
-        const chosen = await ipcRenderer.invoke('show-open-model-dialog');
+        const chosen = await ipcRenderer.invoke('show-open-model-dialog', {
+            title: t('dialog.modelTitle'),
+            filterName: t('dialog.modelFiles')
+        });
         if (chosen) {
             aiModelPath.value = chosen;
             if (aiModelSelect) aiModelSelect.value = '';
@@ -2087,3 +1638,20 @@ if (browseAiModelButton && aiModelPath) {
 }
 
 refreshAiModelList();
+
+// The results on screen are drawn again from memory: nothing is processed or saved.
+languageSelect.addEventListener('change', () => {
+    setLanguage(languageSelect.value);
+    hideParticleMenu();
+    if (processButton.disabled) {
+        measurementSummary.innerHTML = `<div class="metric"><strong>...</strong>${t('summary.processing')}</div>`;
+        return;
+    }
+    if (!currentPayload || !measurementSummary.innerHTML) return;
+
+    const typed = [...measurementDetails.querySelectorAll('[id^="edit-"]')].map((field) => [field.id, field.value]);
+    summarizeMeasurements(currentPayload);
+    renderMeasurementChart(currentPayload);
+    renderMeasurementDetails(currentPayload);
+    typed.forEach(([id, value]) => { document.getElementById(id).value = value; });
+});

@@ -2,6 +2,7 @@ name: Release
 
 # Builds the v1.0 release artifacts and attaches them to a GitHub Release.
 # Triggered by pushing a tag such as `v1.0.0`, or manually for a dry run.
+# The same tag separately starts pypi.yml for the Python core.
 
 on:
   push:

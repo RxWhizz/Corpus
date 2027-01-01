@@ -6,11 +6,33 @@ All notable changes to Corpus are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-31
+
+### Added
+
+- **PyPI release preparation.** The Python core can be distributed as `corpus-tem` with
+  optional MCP and AI extras. The release workflow checks TestPyPI before PyPI.
+- **The interface is now in Spanish and English.** A selector in the header changes the language at
+  once, also with results on screen, and the choice is remembered. The first time it follows the
+  system: Spanish if the system is in Spanish, English otherwise. The page to review proposed masks
+  has the same selector. Files, column names and measured values do not depend on the language.
+
 ### Changed
 
 - **Tidier repository root.** `build-ubuntu.sh` and `corpus-launch.sh` are now in `scripts/`,
   `sources.example.csv` in `configs/`, the unused `Diameter-Measurement.py` and `python_script.py`
   in `scripts/legacy/`, and the original plans and screenshots in `docs/archive/`.
+
+### Removed
+
+- **The Corpus Builder tab.** The application now only measures particles. The same steps still run
+  from the command line, see `corpus_pipeline/README.md`.
+
+### Fixed
+
+- The histograms of outer diameter, outer axes and shell thickness use the bin width of the carrier.
+  They were using the one of the decoration. Measured values do not change.
+- The Gaussian fit appears in the legend of the charts.
 
 ### Pending
 
@@ -187,7 +209,8 @@ measurement features.
   `low >= high` from the placement draw. Particle size is now clamped to the
   frame, and a genuinely unusable canvas raises a clear message.
 
-[Unreleased]: https://github.com/RxWhizz/Corpus/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/RxWhizz/Corpus/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/RxWhizz/Corpus/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/RxWhizz/Corpus/releases/tag/v1.2.0
 [1.1.2]: https://github.com/RxWhizz/Corpus/releases/tag/v1.1.2
 [1.1.1]: https://github.com/RxWhizz/Corpus/releases/tag/v1.1.1
