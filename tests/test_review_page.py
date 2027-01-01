@@ -36,7 +36,12 @@ def run(steps, language="es"):
         pytest.skip("node is not installed")
     script = PAGE.read_text(encoding="utf-8").split("<script>")[1].split("</script>")[0]
     done = subprocess.run(
-        ["node", "-"], input=HARNESS % (language, script, steps), capture_output=True, text=True, timeout=30, check=False
+        ["node", "-"],
+        input=HARNESS % (language, script, steps),
+        capture_output=True,
+        encoding="utf-8",
+        timeout=30,
+        check=False,
     )
     assert done.returncode == 0, done.stderr
     return json.loads(done.stdout)

@@ -16,7 +16,9 @@ REVIEW_PAGE = (ROOT / "training" / "review_proposals.html").read_text(encoding="
 def evaluate(code):
     if not shutil.which("node"):
         pytest.skip("node is not installed")
-    done = subprocess.run(["node", "-e", code], cwd=ROOT, capture_output=True, text=True, timeout=30, check=False)
+    done = subprocess.run(
+        ["node", "-"], input=code, cwd=ROOT, capture_output=True, encoding="utf-8", timeout=30, check=False
+    )
     assert done.returncode == 0, done.stderr
     return json.loads(done.stdout)
 
