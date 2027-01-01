@@ -21,6 +21,11 @@ classifiers = [
     "Intended Audience :: Science/Research",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Scientific/Engineering :: Image Processing",
 ]
 # Only what `corpus` and `measurement_modes` import. The dataset and training
@@ -45,6 +50,8 @@ corpus-measure = "measurement_modes:cli"
 corpus-validate = "corpus.validation.__main__:main"
 
 [project.urls]
+Homepage = "https://github.com/RxWhizz/Corpus#readme"
+Documentation = "https://github.com/RxWhizz/Corpus/tree/main/docs"
 Repository = "https://github.com/RxWhizz/Corpus"
 Issues = "https://github.com/RxWhizz/Corpus/issues"
 Changelog = "https://github.com/RxWhizz/Corpus/blob/main/CHANGELOG.md"
