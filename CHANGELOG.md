@@ -6,7 +6,7 @@ All notable changes to Corpus are documented here. The format follows
 
 ## [Unreleased]
 
-## [1.3.0] - Unreleased
+## [1.3.0] - 2026-12-31
 
 ### Added
 
